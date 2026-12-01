@@ -1,10 +1,41 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="./assets/Logos/DandoJugoLogotransp2 4.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0f0b0d" />
+    <style>
+      :root { color-scheme: dark; background: var(--surface-canvas); }
+      :root, [data-theme-preview="dark"] { --surface-canvas: #0f0b0d; }
+      :root[data-theme="light"], [data-theme-preview="light"] { --surface-canvas: #fffbeb; }
+      :root[data-theme="light-2"], [data-theme-preview="light-2"] { --surface-canvas: #f2ccb1; }
+      :root[data-theme="dark-2"], [data-theme-preview="dark-2"] { --surface-canvas: #241b38; }
+      :root[data-theme^="light"] { color-scheme: light; }
+    </style>
+    <script>
+      // Apply the saved theme before the app mounts, using the existing table and legacy fallback.
+      (() => {
+        try {
+          let table;
+          try { table = JSON.parse(localStorage.getItem('dando_jugo_table_v1')); } catch {}
+          const theme = table && typeof table === 'object'
+            ? table.preferences?.theme
+            : localStorage.getItem('dando_jugo_theme');
+          document.documentElement.toggleAttribute('data-color-assist', table?.preferences?.colorAssist === true);
+          const root = document.documentElement;
+          if (['light', 'light-2', 'dark', 'dark-2'].includes(theme)) root.dataset.theme = theme;
+          const background = table?.preferences?.palette?.background;
+          if (table?.preferences?.paletteEnabled === true && typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) {
+            root.style.setProperty('--surface-canvas', background);
+          }
+          document.querySelector('meta[name="theme-color"]').content =
+            getComputedStyle(root).getPropertyValue('--surface-canvas').trim();
+        } catch {
+          // The dark default still applies if storage is unavailable.
+        }
+      })();
+    </script>
     <title>Dando Jugo - Drinking Game</title>
 
     <!-- Google Fonts: Outfit (Display & Títulos de Juego) + Plus Jakarta Sans (Lectura & UI) -->
@@ -12,7 +43,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#0f0b0d] text-stone-100 font-sans select-none min-h-dvh overflow-x-hidden antialiased">
+  <body class="font-sans select-none min-h-dvh overflow-x-hidden antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

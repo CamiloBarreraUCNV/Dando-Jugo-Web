@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { normalizeColor, PALETTE_TOKENS, PALETTE_OVERRIDE_TOKENS, resolvePalette } from './utils/palette';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Roulette from './components/Roulette';
 import CardModal from './components/CardModal';
 import ModeSelectorModal from './components/ModeSelectorModal';
@@ -88,7 +89,11 @@ export default function App() {
 
   // 1. Estado de Jugadores y Preferencias (persistido en dando_jugo_table_v1 + claves legacy)
   const [players, setPlayers] = useState(initial.players);
-  const [isDarkMode, setIsDarkMode] = useState(initial.preferences.theme !== 'light');
+  const [theme, setTheme] = useState(initial.preferences.theme);
+  const [colorAssist, setColorAssist] = useState(initial.preferences.colorAssist);
+  const [paletteEnabled, setPaletteEnabled] = useState(initial.preferences.paletteEnabled);
+  const [palette, setPalette] = useState(initial.preferences.palette);
+  const [basePalette, setBasePalette] = useState(null);
   const [volume, setVolume] = useState(initial.preferences.volume);
   const [wheelSound, setWheelSound] = useState(initial.preferences.wheelSound);
   const [keepScreenOn, setKeepScreenOn] = useState(initial.preferences.keepScreenOn);
@@ -115,6 +120,27 @@ export default function App() {
   const skipNextSessionSaveRef = useRef(false);
   const isFirstTableEffectRef = useRef(true);
 
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.toggleAttribute('data-color-assist', colorAssist);
+    for (const token of PALETTE_OVERRIDE_TOKENS) root.style.removeProperty(token);
+    const computed = getComputedStyle(root);
+    const base = Object.fromEntries(Object.entries(PALETTE_TOKENS).map(([role, token]) => [
+      role, normalizeColor(computed.getPropertyValue(token).trim()),
+    ]));
+    const ready = Object.values(base).every(Boolean);
+    setBasePalette((previous) => ready && Object.keys(base).some((role) => previous?.[role] !== base[role]) ? base : previous);
+    const custom = ready && paletteEnabled && Object.keys(palette).length > 0;
+    root.toggleAttribute('data-custom-palette', custom);
+    if (custom) {
+      const { tokens } = resolvePalette({ ...base, ...palette });
+      for (const [token, value] of Object.entries(tokens)) root.style.setProperty(token, value);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = getComputedStyle(root).getPropertyValue('--surface-canvas').trim();
+  }, [theme, colorAssist, paletteEnabled, palette]);
+
   // Persistir Mesa y Preferencias cada vez que cambian
   useEffect(() => {
     if (isFirstTableEffectRef.current) {
@@ -125,13 +151,16 @@ export default function App() {
       players,
       preferences: {
         mode: currentMode,
-        theme: isDarkMode ? 'dark' : 'light',
+        theme,
+        colorAssist,
+        paletteEnabled,
+        palette,
         volume,
         wheelSound,
         keepScreenOn,
       },
     });
-  }, [players, currentMode, isDarkMode, volume, wheelSound, keepScreenOn]);
+  }, [players, currentMode, theme, colorAssist, paletteEnabled, palette, volume, wheelSound, keepScreenOn]);
 
   // Persistir Sesión Activa automáticamente (nunca sobrescribe si hay conflicto pendiente de resolver)
   useEffect(() => {
@@ -237,10 +266,6 @@ export default function App() {
   };
 
   // Ajustes de opciones
-  const handleToggleTheme = () => {
-    setIsDarkMode((prev) => !prev);
-  };
-
   const handleChangeVolume = (val) => {
     setVolume(val);
   };
@@ -401,16 +426,15 @@ export default function App() {
     advanceTurn();
   };
 
-  // Estilos según el modo oscuro/claro (Fondo ahumado cálido para contrastar con el logo)
-  const themeContainerClass = isDarkMode
-    ? 'bg-gradient-to-b from-[#140f12] via-[#0b080a] to-[#040304] text-stone-100'
-    : 'bg-gradient-to-b from-amber-50 via-stone-100 to-amber-50 text-stone-900';
-
   // Determinación de modo A la Carta
   const isFreeMode = screen === 'freemode';
 
+  const paletteColors = basePalette ? { ...basePalette, ...palette } : null;
+  const hasPaletteOverrides = Object.keys(palette).length > 0;
+  const paletteContrast = paletteEnabled && paletteColors && hasPaletteOverrides ? resolvePalette(paletteColors) : null;
+
   return (
-    <div className={`min-h-dvh ${themeContainerClass} transition-colors duration-200 relative w-full overflow-x-hidden`}>
+    <div className="app-frame min-h-dvh relative w-full overflow-x-hidden">
       {/* 1. Pantalla de Configuración de Jugadores */}
       {screen === 'players' && (
         <PlayerSetup
@@ -502,9 +526,9 @@ export default function App() {
 
       {/* 3 & 4. Pantalla de Juego Activa (Ruleta o Modo a la Carta) */}
       {(screen === 'game' || screen === 'freemode') && (
-        <div className="h-dvh max-h-dvh flex flex-col justify-between items-center px-4 pt-safe pb-safe max-w-md md:max-w-4xl lg:max-w-5xl mx-auto relative overflow-hidden w-full">
+        <div className={`flex flex-col justify-between items-center px-4 pt-safe pb-safe max-w-md md:max-w-4xl lg:max-w-5xl mx-auto relative w-full ${isFreeMode ? "h-dvh max-h-dvh overflow-hidden" : "min-h-dvh"}`}>
       {/* Barra superior del Juego (3 zonas equilibradas) */}
-      <header className="w-full flex items-center justify-between py-2 border-b border-stone-800/80 shrink-0 gap-2">
+      <header className="w-full flex items-center justify-between py-2 border-b round-divider shrink-0 gap-2">
         {/* Zona Izquierda: Navegación y Switch de Modo */}
         <div className="flex items-center gap-1.5">
           <button
@@ -585,10 +609,10 @@ export default function App() {
       {/* Indicador destacado del Turno del Jugador (Visible solo en Ruleta móvil; en A la Carta se integra en el selector) */}
       {!isFreeMode && (
         <div className="w-full my-2 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200 shrink-0 md:hidden">
-          <span className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+          <span className="round-turn-label round-muted text-xs font-black uppercase tracking-widest">
             ES EL TURNO DE
           </span>
-          <div className="flex items-center gap-3 mt-1 px-4 py-2 rounded-2xl bg-amber-500/10 border-2 border-amber-400/60 shadow-lg shadow-amber-500/10">
+          <div className="flex items-center gap-3 mt-1 px-4 py-2 rounded-2xl round-surface border max-w-full">
             <img
               src={getAnimalAvatar(activePlayer?.animal).image}
               alt={getAnimalAvatar(activePlayer?.animal).name}
@@ -596,26 +620,26 @@ export default function App() {
             />
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xl font-display font-black text-amber-400 tracking-wide">
+                <span className="text-xl font-display font-black tracking-wide break-words min-w-0">
                   {activePlayer.name}
                 </span>
                 <span className="text-xs">
                   {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
                 </span>
               </div>
-              <span className="text-[10px] text-amber-300 font-semibold block">
+              <span className="round-muted text-xs font-semibold block">
                 {getAnimalAvatar(activePlayer?.animal).name} • {getAnimalAvatar(activePlayer?.animal).phrase}
               </span>
             </div>
           </div>
-          <span className="text-[11px] text-slate-400 mt-1 italic">
+          <span className="round-handoff round-cue rounded-xl px-3 py-1.5 text-sm mt-2 font-semibold text-center break-words">
             👉 ¡Pásale el teléfono a {activePlayer.name}!
           </span>
         </div>
       )}
 
       {/* Centro: Ruleta interactiva O Selector A la Carta */}
-      <main className={`w-full flex-1 min-h-0 flex flex-col ${isFreeMode ? 'justify-start' : 'justify-center'} my-1 overflow-hidden`}>
+      <main className={`w-full flex-1 flex flex-col ${isFreeMode ? 'min-h-0 justify-start overflow-hidden' : 'justify-center'} my-1`}>
         {isFreeMode ? (
           selectedFreePlayType ? (
             <CategoryDeckView
@@ -644,11 +668,11 @@ export default function App() {
             </div>
 
             {/* Columna Derecha (5 cols en Tablet/Desktop): Tablero de la Mesa & Jugador Activo */}
-            <div className="hidden md:flex flex-col gap-4 md:col-span-5 w-full bg-[#161214]/95 p-5 sm:p-6 rounded-3xl border border-amber-900/50 shadow-2xl">
+            <div className="hidden md:flex flex-col gap-4 md:col-span-5 w-full round-surface p-5 sm:p-6 rounded-3xl border shadow-sm">
               
               {/* Turno Actual */}
-              <div className="border-b border-stone-800/80 pb-3.5">
-                <span className="text-xs font-black uppercase tracking-wider text-amber-400/90 block mb-1.5">
+              <div className="border-b round-divider pb-3.5">
+                <span className="text-xs font-black uppercase tracking-wider round-muted block mb-1.5">
                   🏆 ES EL TURNO DE
                 </span>
                 <div className="flex items-center gap-3.5">
@@ -659,17 +683,17 @@ export default function App() {
                   />
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-2xl font-display font-black text-amber-400 tracking-wide">
+                      <span className="text-2xl font-display font-black tracking-wide break-words min-w-0">
                         {activePlayer.name}
                       </span>
                       <span className="text-sm">
                         {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
                       </span>
                     </div>
-                    <span className="text-xs text-amber-300 font-bold block">
+                    <span className="round-accent text-xs font-bold block">
                       {getAnimalAvatar(activePlayer?.animal).name}
                     </span>
-                    <span className="text-[11px] text-stone-400 italic block">
+                    <span className="round-muted text-xs italic block">
                       "{getAnimalAvatar(activePlayer?.animal).phrase}"
                     </span>
                   </div>
@@ -677,11 +701,11 @@ export default function App() {
               </div>
 
               {/* Mesa y Ronda de Jugadores */}
-              <div className="bg-[#0c0a0b] p-3.5 rounded-2xl border border-stone-800">
-                <div className="flex items-center justify-between text-xs text-stone-400 font-bold mb-2.5">
+              <div className="round-inset p-3.5 rounded-2xl border">
+                <div className="flex items-center justify-between round-muted text-xs font-bold mb-2.5">
                   <span>👥 MESA ({players.length} JUGADORES)</span>
                   {nextPlayer && (
-                    <span className="text-amber-400">👉 Siguiente: <strong>{nextPlayer.name}</strong></span>
+                    <span className="round-accent">👉 Siguiente: <strong>{nextPlayer.name}</strong></span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto custom-scrollbar pr-1">
@@ -694,10 +718,10 @@ export default function App() {
                         key={p.id}
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                           isCurrent
-                            ? 'bg-amber-500/20 border-2 border-amber-400 text-amber-300 shadow-md ring-1 ring-amber-400/40'
+                            ? 'round-surface border-2'
                             : isNext
-                            ? 'bg-stone-800/90 border border-amber-500/30 text-stone-200'
-                            : 'bg-[#161214] border border-stone-800 text-stone-500'
+                            ? 'round-cue'
+                            : 'round-surface border'
                         }`}
                       >
                         <img src={pAnimal.image} alt={pAnimal.name} className="w-4 h-4 object-contain rounded" />
@@ -789,8 +813,19 @@ export default function App() {
       <SettingsModal
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
-        isDarkMode={isDarkMode}
-        onToggleTheme={handleToggleTheme}
+        theme={theme}
+        onChangeTheme={setTheme}
+        colorAssist={colorAssist}
+        onChangeColorAssist={setColorAssist}
+        paletteSettings={{
+          enabled: paletteEnabled,
+          onToggle: setPaletteEnabled,
+          colors: paletteColors,
+          onChange: (role, color) => setPalette((previous) => previous[role] === color ? previous : { ...previous, [role]: color }),
+          onReset: () => setPalette({}),
+          hasOverrides: hasPaletteOverrides,
+          contrastAdjustment: paletteContrast?.textAdjusted || paletteContrast?.accentAdjusted,
+        }}
         volume={volume}
         onChangeVolume={handleChangeVolume}
         wheelSound={wheelSound}

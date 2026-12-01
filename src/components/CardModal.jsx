@@ -282,7 +282,9 @@ export default function CardModal({
     reto: { bg: 'border-red-700', badge: 'bg-red-700 text-white', label: '🔥 RETO / TOMAN TODOS' },
   };
 
-  const theme = categoryThemes[card.categoriaJuego.toLowerCase()] || categoryThemes.jugo;
+  const cardCategory = card.categoriaJuego.toLowerCase();
+  const categoryKey = Object.hasOwn(categoryThemes, cardCategory) ? cardCategory : 'jugo';
+  const theme = categoryThemes[categoryKey];
 
   const activeAnimal = getAnimalAvatar(activePlayer?.animal);
   const targetAnimal = card.targetPlayer ? getAnimalAvatar(card.targetPlayer.animal) : null;
@@ -300,21 +302,22 @@ export default function CardModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className={`w-full max-w-md md:max-w-xl lg:max-w-2xl bg-[#171216] border-2 ${theme.bg} rounded-3xl p-5 sm:p-6 md:p-8 shadow-2xl flex flex-col justify-between max-h-[88dvh] overflow-y-auto no-scrollbar`}>
+      <div className={`w-full max-w-md md:max-w-xl lg:max-w-2xl round-surface border-2 ${theme.bg} rounded-3xl p-5 sm:p-6 md:p-8 shadow-2xl flex flex-col justify-between max-h-[88dvh] overflow-y-auto no-scrollbar`}>
         <div>
           {/* Barra superior de categoría y dificultad */}
-          <div className="flex items-center justify-between mb-3">
-            <span className={`px-3 py-1 rounded-full text-xs md:text-sm font-display font-black uppercase tracking-wider ${theme.badge}`}>
+          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
+            <span className={`round-category-badge inline-flex items-center gap-1.5 border border-transparent px-3 py-1 rounded-full text-xs md:text-sm font-display font-black uppercase tracking-wider ${theme.badge}`}>
+              <span aria-hidden="true" className="round-category-mark" data-mark={categoryKey} />
               {theme.label}
             </span>
             <div className="flex items-center gap-1.5">
               {card.dificultad && (
-                <span className="text-[11px] md:text-xs font-bold text-amber-300 bg-amber-950/60 border border-amber-500/40 px-2 py-0.5 rounded-lg">
+                <span className="round-badge text-xs font-bold px-2 py-0.5 rounded-lg">
                   Dificultad {card.dificultad}/10
                 </span>
               )}
               {card.categoria && (
-                <span className="text-xs md:text-sm font-semibold text-slate-400 bg-slate-800 px-2.5 py-1 rounded-lg">
+                <span className="round-badge text-xs md:text-sm font-semibold px-2.5 py-1 rounded-lg">
                   {card.categoria}
                 </span>
               )}
@@ -322,7 +325,7 @@ export default function CardModal({
           </div>
 
           {/* Banner de Jugador en Turno y Objetivo Automático con Animales */}
-          <div className="mb-4 p-3 md:p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 shadow-inner">
+          <div className="mb-4 p-3 md:p-3.5 rounded-2xl round-inset border flex flex-wrap items-center justify-between gap-2 shadow-inner">
             <div className="flex items-center gap-2.5">
               <img
                 src={activeAnimal.image}
@@ -330,10 +333,10 @@ export default function CardModal({
                 className="w-10 h-10 md:w-12 md:h-12 object-contain rounded-xl bg-slate-900 p-0.5 border border-amber-400/60 drop-shadow"
               />
               <div>
-                <span className="text-[10px] md:text-xs text-slate-400 font-bold block uppercase tracking-wider">
+                <span className="round-muted text-xs font-bold block uppercase tracking-wider">
                   Turno de:
                 </span>
-                <span className="text-sm md:text-base font-black text-amber-400">
+                <span className="text-sm md:text-base font-black">
                   {activePlayer?.name || 'Jugador'}
                 </span>
               </div>
@@ -341,17 +344,17 @@ export default function CardModal({
 
             {/* Jugador Objetivo seleccionado automáticamente */}
             {card.targetPlayer && targetAnimal && (
-              <div className="flex items-center gap-2 bg-rose-500/20 border border-rose-500/50 px-2.5 py-1.5 rounded-xl animate-pulse">
+              <div className="flex items-center gap-2 round-danger border px-2.5 py-1.5 rounded-xl">
                 <img
                   src={targetAnimal.image}
                   alt={targetAnimal.name}
                   className="w-8 h-8 md:w-9 md:h-9 object-contain rounded-lg bg-slate-950 p-0.5 border border-rose-400 drop-shadow"
                 />
                 <div>
-                  <span className="text-[9px] md:text-[10px] text-rose-300 font-black block uppercase tracking-wider">
+                  <span className="text-xs font-black block">
                     🎯 Víctima / Pareja:
                   </span>
-                  <span className="text-xs md:text-sm font-black text-white">
+                  <span className="text-xs md:text-sm font-black">
                     {card.targetPlayer.name}
                   </span>
                 </div>
@@ -361,13 +364,13 @@ export default function CardModal({
 
           {/* Título de la tarjeta */}
           {(card.titulo || card.juego) && (
-            <h3 id="card-title" className="text-xl sm:text-2xl md:text-3xl font-display font-black text-amber-400 mb-2 leading-tight">
+            <h3 id="card-title" className="text-xl sm:text-2xl md:text-3xl font-display font-black mb-2 leading-tight">
               {card.titulo || card.juego}
             </h3>
           )}
 
           {/* Contenido / Descripción */}
-          <div className="my-3 text-slate-100 text-base sm:text-lg md:text-xl font-medium leading-relaxed">
+          <div className="my-3 text-base sm:text-lg md:text-xl font-medium leading-relaxed">
             {card.descripcionFormateada || card.pregunta}
           </div>
 
@@ -534,8 +537,9 @@ export default function CardModal({
                 {card.opciones && Object.entries(card.opciones).map(([letter, text]) => {
                   const isCorrect = card.correcta && (text === card.correcta || letter === card.correcta);
                   const isChosen = selectedOption === text;
+                  const showOutcome = revealedTrivia && (isCorrect || isChosen);
 
-                  let optionStyle = 'bg-slate-800/80 border-slate-700 text-slate-200 hover:border-amber-400/50 hover:bg-slate-800 cursor-pointer';
+                  let optionStyle = 'round-option round-badge cursor-pointer';
 
                   if (revealedTrivia) {
                     if (isCorrect) {
@@ -553,13 +557,19 @@ export default function CardModal({
                       type="button"
                       disabled={revealedTrivia}
                       onClick={() => handleSelectTriviaOption(letter, text)}
-                      className={`w-full text-left p-3 rounded-xl border text-sm sm:text-base font-semibold transition-all flex items-center justify-between ${optionStyle}`}
+                      className={`w-full text-left p-3 rounded-xl border text-sm sm:text-base font-semibold transition-all flex items-center justify-between gap-2 ${optionStyle} ${showOutcome ? 'round-answer-feedback' : ''}`}
                     >
                       <div>
-                        <span className="inline-block w-6 font-black text-amber-400">{letter})</span> {text}
+                        <span className="inline-block w-6 font-black">{letter})</span> {text}
                       </div>
-                      {revealedTrivia && isCorrect && <span className="text-base ml-2">✅</span>}
-                      {revealedTrivia && isChosen && !isCorrect && <span className="text-base ml-2">❌</span>}
+                      {showOutcome && (
+                        <span className="shrink-0 text-right">
+                          <span className="text-base">{isCorrect ? '✅' : '❌'}</span>
+                          <span className="round-answer-label ml-1 text-xs font-bold">
+                            {isCorrect ? 'Correcta' : 'Incorrecta'}
+                          </span>
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -625,12 +635,8 @@ export default function CardModal({
 
           {/* Castigo alternativo o castigo por fallar */}
           {card.castigoFormateado && (
-            <div className={`mt-4 p-3 rounded-xl text-xs sm:text-sm md:text-base border transition-all ${
-              triviaStatus === 'wrong'
-                ? 'bg-red-950/80 border-red-500 text-red-200 font-bold ring-2 ring-red-500/30'
-                : 'bg-red-950/40 border-red-500/30 text-red-300'
-            }`}>
-              <span className="font-bold text-red-400">
+            <div className={`round-danger mt-4 p-3 rounded-xl text-sm md:text-base border ${triviaStatus === 'wrong' ? 'font-bold' : ''}`}>
+              <span className="font-bold">
                 {isTrivia ? 'Castigo si fallas:' : 'Castigo:'}
               </span>{' '}
               {isTrivia && /^\d+$/.test(card.castigoFormateado.trim())
@@ -641,21 +647,17 @@ export default function CardModal({
 
           {/* Ayuda visual e instrucción específica para minijuegos de grupo */}
           {card.categoriaJuego?.toLowerCase() === 'minijuego' && (
-            <div className="mt-4 p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-xs sm:text-sm text-amber-200 text-center font-medium leading-relaxed shadow-sm">
+            <div className="round-cue mt-4 p-3.5 rounded-2xl text-sm text-center font-medium leading-relaxed shadow-sm">
               👉 {card.instruccionMinijuego || resolverInstruccionMinijuego(card.titulo, currentMode)}
             </div>
           )}
         </div>
 
         {/* Botones de acción inferiores */}
-        <div className="mt-6 pt-4 border-t border-slate-800 flex flex-col sm:flex-row gap-2.5">
+        <div className="mt-6 pt-4 border-t round-divider flex flex-col sm:flex-row gap-2.5">
           <button
             onClick={triviaStatus === 'wrong' ? onClose : handleComplete}
-            className={`w-full py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg shadow-lg uppercase tracking-wider transition-all active:scale-98 flex-1 ${
-              triviaStatus === 'wrong'
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20'
-            }`}
+            className="round-action w-full py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg shadow-lg uppercase tracking-wider transition-colors active:scale-98 flex-1"
           >
             {isTrivia
               ? triviaStatus === 'wrong'
@@ -669,10 +671,10 @@ export default function CardModal({
           {/* Botón para cuando NO quiere responder o hacer el reto */}
           <button
             onClick={handleRefuse}
-            className="w-full sm:w-auto py-3 px-4 bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/50 text-rose-300 hover:text-white rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex items-center justify-center gap-2"
+            className="w-full sm:w-auto py-3 px-4 round-danger border rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex items-center justify-center gap-2"
           >
             <span>🎲 No quiero hacerlo</span>
-            <span className="text-xs bg-rose-500/40 px-2 py-0.5 rounded-full text-rose-200">Girar Castigo</span>
+            <span className="text-xs px-2 py-0.5 rounded-full border border-current">Girar Castigo</span>
           </button>
         </div>
       </div>

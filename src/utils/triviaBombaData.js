@@ -250,6 +250,12 @@ export class TriviaBombaManager {
 
     const previousQuestion = q;
 
+    // Regla de oportunidad justa: si al responder queda menos de 2 segundos, restablecer a 2 segundos
+    const remainingBeforePass = this.targetDuration - this.elapsedTime;
+    if (remainingBeforePass < 2) {
+      this.elapsedTime = Math.max(0, this.targetDuration - 2);
+    }
+
     if (isCorrect) {
       // 1. Caso Acierto:
       this.correctCount += 1;

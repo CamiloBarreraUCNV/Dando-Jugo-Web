@@ -8,9 +8,9 @@ import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
 /**
- * Componente Visual de la Mecha y Bomba 3D con Tensión Progresiva
+ * Componente Visual de la Mecha que se quema según el tiempo restante y Bomba 3D
  */
-function BombVisual({ tensionLevel, isExploded }) {
+function BombVisual({ tensionLevel, tensionRatio = 0, isExploded, isRunning = false, isPaused = false }) {
   // Configuración de colores y animaciones según la tensión invisible
   const tensionGlow = {
     calm: 'shadow-amber-500/20 border-stone-700',
@@ -25,6 +25,18 @@ function BombVisual({ tensionLevel, isExploded }) {
     high: 'bg-rose-500 text-rose-300 shadow-rose-500',
     critical: 'bg-red-600 text-white shadow-red-600 animate-ping',
   }[tensionLevel] || 'bg-amber-400';
+
+  const fuseGradient = {
+    calm: 'from-amber-700 via-amber-500 to-yellow-300',
+    medium: 'from-orange-700 via-orange-500 to-amber-300',
+    high: 'from-rose-700 via-orange-500 to-amber-300',
+    critical: 'from-red-700 via-rose-500 to-yellow-300',
+  }[tensionLevel] || 'from-amber-700 via-amber-500 to-yellow-300';
+
+  // Porcentaje visual de mecha restante (sin revelar segundos)
+  const remainingPercent = isRunning
+    ? Math.max(4, Math.min(100, (1 - Math.max(0, Math.min(1, tensionRatio))) * 100))
+    : 100;
 
   if (isExploded) {
     return (
@@ -42,29 +54,63 @@ function BombVisual({ tensionLevel, isExploded }) {
   }
 
   return (
-    <div className="relative flex flex-col items-center justify-center my-1 select-none">
-      {/* Mecha humeante con chispa activa */}
-      <div className="relative flex flex-col items-center">
-        {/* Chispa con resplandor */}
-        <div className="relative flex items-center justify-center">
-          <span className={`w-3.5 h-3.5 rounded-full ${sparkColor} shadow-lg animate-ping`} />
-          <span className="absolute text-xs leading-none">✨</span>
+    <div className="relative w-full flex flex-col items-center justify-center my-1 select-none gap-2">
+      <div className="flex items-center justify-center gap-3 w-full max-w-xs">
+        {/* Cuerpo esférico 3D de la Bomba Speakeasy */}
+        <div className="relative flex items-center shrink-0">
+          <div
+            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-br from-stone-800 via-[#181215] to-black border-2 ${tensionGlow} shadow-2xl flex items-center justify-center relative overflow-hidden transition-all duration-300`}
+          >
+            {/* Brillo especular superior */}
+            <div className="absolute top-1.5 left-2 w-3.5 h-2 bg-white/20 rounded-full -rotate-45 blur-[0.5px]" />
+
+            {/* Ícono central de calavera / bomba según tensión */}
+            <span className={`text-2xl sm:text-3xl ${tensionLevel === 'critical' ? 'animate-bounce text-rose-500' : 'text-stone-300'}`}>
+              {tensionLevel === 'critical' ? '☠️' : '💣'}
+            </span>
+          </div>
+          {/* Boquilla metálica de donde sale la mecha */}
+          <div className="w-2 h-4 bg-stone-600 border border-stone-500 rounded-r-sm -ml-0.5 z-10" />
         </div>
-        {/* Cuerda de la mecha curvada */}
-        <div className="w-1.5 h-4 bg-gradient-to-b from-amber-700 via-amber-900 to-stone-900 rounded-t-sm" />
-      </div>
 
-      {/* Cuerpo esférico 3D de la Bomba Speakeasy */}
-      <div
-        className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-stone-800 via-[#181215] to-black border-2 ${tensionGlow} shadow-2xl flex items-center justify-center relative overflow-hidden transition-all duration-300`}
-      >
-        {/* Brillo especular superior */}
-        <div className="absolute top-1.5 left-2.5 w-4 h-2.5 bg-white/20 rounded-full -rotate-45 blur-[0.5px]" />
+        {/* Mecha horizontal que se va quemando hacia la bomba */}
+        <div className="flex-1 flex flex-col gap-1 min-w-0">
+          <div className="relative w-full h-3.5 bg-stone-900/90 border border-stone-800 rounded-full overflow-visible flex items-center px-0.5 shadow-inner">
+            {/* Rastro quemado / ceniza */}
+            <div className="absolute inset-x-1 h-1 border-t border-dashed border-stone-700/70 pointer-events-none" />
 
-        {/* Ícono central de calavera / bomba según tensión */}
-        <span className={`text-2xl sm:text-3xl ${tensionLevel === 'critical' ? 'animate-bounce text-rose-500' : 'text-stone-300'}`}>
-          {tensionLevel === 'critical' ? '☠️' : '💣'}
-        </span>
+            {/* Cuerda restante quemándose desde la derecha hacia la bomba (izquierda) */}
+            <div
+              className={`relative h-2 rounded-full bg-gradient-to-r ${fuseGradient} transition-all duration-700 ease-linear shadow-sm`}
+              style={{ width: `${remainingPercent}%` }}
+            >
+              {/* Chispa viva en la punta de la mecha */}
+              {!isPaused && (
+                <div className="absolute -right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none">
+                  <span className={`w-4 h-4 rounded-full ${sparkColor} opacity-80 blur-[2px] animate-ping`} />
+                  <span className="absolute text-sm leading-none drop-shadow">
+                    {tensionLevel === 'critical' ? '🔥' : '✨'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[9px] font-bold uppercase tracking-wider px-0.5">
+            <span className={tensionLevel === 'critical' ? 'text-rose-400 animate-pulse' : 'text-stone-400'}>
+              {isPaused ? '⏸ Mecha en pausa' : isRunning ? '🔥 Mecha ardiendo...' : 'Mecha lista'}
+            </span>
+            <span className="text-stone-500">
+              {tensionLevel === 'critical'
+                ? '¡Peligro!'
+                : tensionLevel === 'high'
+                ? 'Alta tensión'
+                : tensionLevel === 'medium'
+                ? 'Calentando'
+                : 'En curso'}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -101,9 +147,23 @@ export default function TriviaBombaGame({
   // Estado sincronizado desde el motor
   const [gameState, setGameState] = useState(() => manager.getSnapshot());
 
-  // Si se recargó con la bomba activa, entra en pausa segura sin revelar el tiempo secreto
+  // Estado de ventana de pase de teléfono ("¿Estás listo?") con reloj en pausa
+  const [awaitingHandoff, setAwaitingHandoff] = useState(
+    () => Boolean(savedSlice && savedSlice.status === 'running' && savedSlice.awaitingHandoff)
+  );
+  const [handoffInfo, setHandoffInfo] = useState(() =>
+    savedSlice && savedSlice.status === 'running' && savedSlice.awaitingHandoff
+      ? {
+          fromPlayer: savedSlice.handoffFromPlayer || null,
+          toPlayer: manager.getActivePlayer(),
+          pot: manager.pot,
+        }
+      : null
+  );
+
+  // Si se recargó con la bomba activa (y no estaba en ventana de pase), entra en pausa segura sin revelar el tiempo secreto
   const [isPausedByReload, setIsPausedByReload] = useState(
-    () => Boolean(savedSlice && savedSlice.status === 'running')
+    () => Boolean(savedSlice && savedSlice.status === 'running' && !savedSlice.awaitingHandoff)
   );
 
   // Estado de feedback visual de respuesta (efímero, no se persiste)
@@ -112,11 +172,35 @@ export default function TriviaBombaGame({
   const [isAnswering, setIsAnswering] = useState(false);
   const [showBlastFlash, setShowBlastFlash] = useState(false);
 
-  // Referencia al intervalo del temporizador invisible
+  // Referencia al intervalo del temporizador invisible y timeouts de UI
   const timerRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
+  const flashTimerRef = useRef(null);
+  const answeringRef = useRef(false);
 
-  const persistSlice = () => {
-    saveGameSessionSlice('trivia_bomba', manager.serialize());
+  const clearAllTimers = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    if (flashTimerRef.current) {
+      clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+    answeringRef.current = false;
+  };
+
+  const persistSlice = (overrides = {}) => {
+    saveGameSessionSlice('trivia_bomba', {
+      ...manager.serialize(),
+      awaitingHandoff,
+      handoffFromPlayer: handoffInfo?.fromPlayer || null,
+      ...overrides,
+    });
   };
 
   // Sincronizar jugadores si cambian
@@ -125,33 +209,40 @@ export default function TriviaBombaGame({
     setGameState(manager.getSnapshot());
   }, [effectivePlayers]);
 
-  // Limpiar temporizador al desmontar
+  // Limpiar temporizadores al desmontar
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      clearAllTimers();
     };
   }, []);
 
-  const syncState = () => {
+  const syncState = (persistOverrides = {}) => {
     setGameState(manager.getSnapshot());
-    persistSlice();
+    persistSlice(persistOverrides);
   };
 
-  // Arrancar el intervalo del reloj invisible (usado al iniciar o al reanudar tras recarga)
+  // Arrancar el intervalo del reloj invisible (usado al iniciar o al reanudar tras recarga/pase)
   const startInvisibleTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       const tickResult = manager.tick(1);
-      syncState();
+      syncState({ awaitingHandoff: false, handoffFromPlayer: null });
 
       if (tickResult.isExploded) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
+        clearAllTimers();
+        setAwaitingHandoff(false);
+        setHandoffInfo(null);
+        setFeedback(null);
+        setSelectedKey(null);
+        setIsAnswering(false);
         soundManager.playBombBlast(); // 💥 Gran detonación sub-bass con ruido blanco y metralla
 
         // Disparar flash visual (Paso 3 y 4)
         setShowBlastFlash(true);
-        setTimeout(() => setShowBlastFlash(false), 500);
+        flashTimerRef.current = setTimeout(() => {
+          flashTimerRef.current = null;
+          setShowBlastFlash(false);
+        }, 500);
       } else {
         // Tic-Tac progresivo sintetizado según el nivel de tensión (Paso 4)
         soundManager.playBombTensionTick(tickResult.tensionLevel);
@@ -167,75 +258,93 @@ export default function TriviaBombaGame({
     startInvisibleTimer();
   };
 
+  // Confirmar que el siguiente jugador está listo y reanudar el reloj
+  const handleConfirmReady = () => {
+    soundManager.playFuseSizzle();
+    soundManager.playTimerStart();
+    setAwaitingHandoff(false);
+    setHandoffInfo(null);
+    setFeedback(null);
+    setSelectedKey(null);
+    setIsAnswering(false);
+    answeringRef.current = false;
+    syncState({ awaitingHandoff: false, handoffFromPlayer: null });
+    startInvisibleTimer();
+  };
+
   // Iniciar la ronda
   const handleStartRound = () => {
+    clearAllTimers();
     soundManager.playFuseSizzle();
     soundManager.playTimerStart();
     manager.startRound();
     setIsPausedByReload(false);
+    setAwaitingHandoff(false);
+    setHandoffInfo(null);
     setFeedback(null);
     setSelectedKey(null);
     setIsAnswering(false);
     setShowBlastFlash(false);
-    syncState();
+    syncState({ awaitingHandoff: false, handoffFromPlayer: null });
     startInvisibleTimer();
   };
 
   // Detener y reiniciar
   const handleResetGame = () => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
+    clearAllTimers();
     soundManager.playTick(500);
     manager.reset();
     setIsPausedByReload(false);
+    setAwaitingHandoff(false);
+    setHandoffInfo(null);
     setFeedback(null);
     setSelectedKey(null);
     setIsAnswering(false);
     setShowBlastFlash(false);
-    syncState();
+    syncState({ awaitingHandoff: false, handoffFromPlayer: null });
   };
 
   // Procesar respuesta a una alternativa
   const handleSelectOption = (key) => {
-    if (gameState.status !== 'running' || isAnswering || isPausedByReload) return;
+    if (gameState.status !== 'running' || isAnswering || answeringRef.current || isPausedByReload || awaitingHandoff) return;
 
+    answeringRef.current = true;
     setIsAnswering(true);
     setSelectedKey(key);
 
     const result = manager.submitAnswer(key);
 
     if (result.isCorrect) {
+      // Pausar inmediatamente el reloj mientras pasan el teléfono
+      clearAllTimers();
       soundManager.playBombPass(); // 🔔 Campanilla alegre de pase de teléfono
-      setFeedback({
-        type: 'correct',
+      setFeedback(null);
+      setSelectedKey(null);
+      setIsAnswering(false);
+      setAwaitingHandoff(true);
+      setHandoffInfo({
         fromPlayer: result.fromPlayer,
         toPlayer: result.toPlayer,
         pot: result.pot,
       });
-
-      // Breve pausa para mostrar la orden de pase y cargar la siguiente pregunta
-      setTimeout(() => {
-        setFeedback(null);
-        setSelectedKey(null);
-        setIsAnswering(false);
-        syncState();
-      }, 1100);
+      syncState({ awaitingHandoff: true, handoffFromPlayer: result.fromPlayer });
     } else {
       soundManager.playChickenPenalty();
       // REGLA CLAVE: NO MOSTRAR LA RESPUESTA CORRECTA.
-      // Borde rojo durante 1 segundo y nueva pregunta inmediata.
+      // Borde rojo durante 1 segundo y nueva pregunta inmediata (con mínimo 2s garantizados).
       setFeedback({
         type: 'wrong',
         player: result.player,
       });
 
-      setTimeout(() => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = setTimeout(() => {
+        feedbackTimerRef.current = null;
+        answeringRef.current = false;
         setFeedback(null);
         setSelectedKey(null);
         setIsAnswering(false);
-        syncState();
+        syncState({ awaitingHandoff: false, handoffFromPlayer: null });
       }, 1000);
     }
   };
@@ -254,7 +363,7 @@ export default function TriviaBombaGame({
       <header className="w-full flex items-center justify-between py-1.5 sm:py-2 border-b border-stone-800/80 shrink-0 gap-2">
         <button
           onClick={() => {
-            if (timerRef.current) clearInterval(timerRef.current);
+            clearAllTimers();
             onBack();
           }}
           className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-200 font-bold px-3 py-1.5 rounded-xl border border-stone-700/80 transition shadow cursor-pointer"
@@ -408,8 +517,14 @@ export default function TriviaBombaGame({
               </div>
             </div>
 
-            {/* Bomba animada con mecha */}
-            <BombVisual tensionLevel={gameState.tensionLevel} isExploded={false} />
+            {/* Bomba animada con mecha que se quema según el tiempo restante */}
+            <BombVisual
+              tensionLevel={gameState.tensionLevel}
+              tensionRatio={gameState.tensionRatio}
+              isExploded={false}
+              isRunning={true}
+              isPaused={isPausedByReload || awaitingHandoff}
+            />
 
             {/* Texto de la Pregunta */}
             <div className="my-2 text-center px-1">
@@ -443,11 +558,11 @@ export default function TriviaBombaGame({
               </div>
             )}
 
-            {/* Banner de Pausa al Recargar (sin revelar segundos restantes) */}
+            {/* Banner de Pausa al Recargar o Reanudar desde Menú (sin revelar segundos restantes) */}
             {isPausedByReload && (
               <div className="w-full p-3 rounded-xl bg-amber-950/90 border-2 border-amber-400/80 text-center my-1.5 flex flex-col items-center gap-2 shadow-lg">
                 <div className="text-xs sm:text-sm font-black text-amber-300">
-                  ⏸ Mecha pausada al recargar
+                  ⏸ Mecha pausada
                 </div>
                 <p className="text-[11px] text-stone-200 leading-snug max-w-xs">
                   Tu pozo, el turno y el tiempo secreto siguen intactos. Reanuda cuando estén listos para seguir pasando el teléfono.
@@ -481,7 +596,7 @@ export default function TriviaBombaGame({
                   <button
                     key={key}
                     onClick={() => handleSelectOption(key)}
-                    disabled={isAnswering || isPausedByReload}
+                    disabled={isAnswering || isPausedByReload || awaitingHandoff}
                     className={`p-2 sm:p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
                       isSelected && isWrongFeedback
                         ? 'bg-red-950/90 border-[#DC143C] text-red-200'
@@ -596,6 +711,60 @@ export default function TriviaBombaGame({
           </div>
         )}
       </main>
+
+      {/* Ventana de Pase de Teléfono ("¿Estás listo?") con reloj en pausa */}
+      {gameState.status === 'running' && awaitingHandoff && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="trivia-handoff-title"
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="w-full max-w-sm bg-[#161214] border-2 border-amber-500/70 rounded-3xl p-6 shadow-2xl shadow-amber-950/60 text-center flex flex-col items-center gap-3 animate-in zoom-in-95 duration-150">
+            <span className="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              🎉 ¡Correcto! Pozo: {handoffInfo?.pot ?? gameState.pot}{' '}
+              {(handoffInfo?.pot ?? gameState.pot) === 1 ? 'Sorbo' : 'Sorbos'}
+            </span>
+
+            <div className="flex flex-col items-center gap-2 mt-1">
+              <img
+                src={getAnimalAvatar((handoffInfo?.toPlayer || gameState.activePlayer)?.animal).image}
+                alt={(handoffInfo?.toPlayer || gameState.activePlayer)?.name}
+                className="w-16 h-16 rounded-2xl object-contain bg-black/60 p-1 border-2 border-amber-400 shadow-lg"
+              />
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-stone-400 block">
+                  Pásale el teléfono a
+                </span>
+                <h3
+                  id="trivia-handoff-title"
+                  className="font-display font-black text-2xl text-amber-400 tracking-wide"
+                >
+                  {(handoffInfo?.toPlayer || gameState.activePlayer)?.name}
+                </h3>
+              </div>
+            </div>
+
+            <div className="w-full p-3 rounded-2xl bg-black/50 border border-stone-800">
+              <p className="font-display font-black text-lg text-white">
+                ¿Estás listo?
+              </p>
+              <p className="text-xs text-stone-400 mt-1 leading-snug">
+                ⏸ La mecha está en pausa para que alcancen a pasar el teléfono sin perder tiempo.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleConfirmReady}
+              className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:brightness-110 active:scale-95 text-white font-display font-black text-sm sm:text-base uppercase tracking-wider border border-amber-300 shadow-xl shadow-orange-600/30 transition cursor-pointer flex items-center justify-center gap-2 mt-1"
+            >
+              <span>🔥</span>
+              <span>¡Sí, Estoy Listo!</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Flash Visual de Explosión (Paso 3) */}
       {showBlastFlash && (

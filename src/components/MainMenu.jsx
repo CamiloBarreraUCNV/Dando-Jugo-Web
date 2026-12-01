@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { GAME_MODES } from '../utils/deckManager';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import logoImg from '../assets/Logos/DandoJugoLogotransp2 4.png';
@@ -6,6 +6,10 @@ import logoImg from '../assets/Logos/DandoJugoLogotransp2 4.png';
 export default function MainMenu({
   players,
   currentMode,
+  hasSavedGame = false,
+  savedGameLabel = null,
+  onContinue,
+  onNewGame,
   onPlay,
   onFreePlay,
   onOtherGames,
@@ -14,7 +18,17 @@ export default function MainMenu({
   onOpenRules,
   onOpenModeSelector,
 }) {
+  const [showNewGameConfirm, setShowNewGameConfirm] = useState(false);
   const activeModeObj = GAME_MODES.find((m) => m.id === currentMode) || GAME_MODES[1];
+
+  useEffect(() => {
+    if (!showNewGameConfirm) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowNewGameConfirm(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showNewGameConfirm]);
 
   return (
     <div className="w-full max-w-md md:max-w-2xl lg:max-w-3xl mx-auto px-4 pt-safe pb-safe flex flex-col justify-between min-h-dvh animate-in fade-in duration-200">
@@ -83,25 +97,56 @@ export default function MainMenu({
       {/* Sección Inferior: Botones Principales del Menú */}
       <div className="flex flex-col gap-2.5 max-w-md md:max-w-xl mx-auto w-full">
         {/* En móvil: 1 columna, en tablet/desktop: 2 columnas */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {/* 1. Jugar con Ruleta */}
-          <button
-            onClick={onPlay}
-            className="w-full py-3.5 px-6 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-98 text-stone-950 rounded-2xl font-display font-black text-lg sm:text-xl shadow-xl shadow-amber-500/25 border border-amber-300 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span>🎯</span>
-            <span>¡Girar Ruleta!</span>
-          </button>
+        {hasSavedGame ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {/* 1. Continuar partida guardada */}
+            <button
+              onClick={onContinue}
+              className="w-full py-3 px-5 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-98 text-stone-950 rounded-2xl shadow-xl shadow-amber-500/25 border border-amber-300 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+            >
+              <span className="text-xl shrink-0">▶️</span>
+              <span className="flex flex-col items-start text-left leading-tight">
+                <span className="font-display font-black text-base sm:text-lg uppercase tracking-wider leading-none">
+                  Continuar
+                </span>
+                {savedGameLabel && (
+                  <span className="text-[11px] font-sans font-bold text-stone-950/80 leading-tight mt-0.5 whitespace-nowrap">
+                    {savedGameLabel}
+                  </span>
+                )}
+              </span>
+            </button>
 
-          {/* 2. Modo a la Carta */}
-          <button
-            onClick={onFreePlay}
-            className="w-full py-3.5 px-6 bg-gradient-to-r from-purple-700 via-indigo-600 to-purple-800 hover:brightness-110 active:scale-98 text-white rounded-2xl font-display font-black text-base sm:text-lg shadow-xl shadow-purple-900/30 border border-purple-400/40 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <span>🎴</span>
-            <span>A la Carta</span>
-          </button>
-        </div>
+            {/* 2. Nueva Partida (popup propio de la app) */}
+            <button
+              onClick={() => setShowNewGameConfirm(true)}
+              className="w-full py-3 px-5 bg-gradient-to-r from-purple-700 via-indigo-600 to-purple-800 hover:brightness-110 active:scale-98 text-white rounded-2xl font-display font-black text-base sm:text-lg shadow-xl shadow-purple-900/30 border border-purple-400/40 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>🆕</span>
+              <span>Nueva Partida</span>
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {/* 1. Jugar con Ruleta */}
+            <button
+              onClick={onPlay}
+              className="w-full py-3.5 px-6 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-98 text-stone-950 rounded-2xl font-display font-black text-lg sm:text-xl shadow-xl shadow-amber-500/25 border border-amber-300 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>🎯</span>
+              <span>¡Girar Ruleta!</span>
+            </button>
+
+            {/* 2. Modo a la Carta */}
+            <button
+              onClick={onFreePlay}
+              className="w-full py-3.5 px-6 bg-gradient-to-r from-purple-700 via-indigo-600 to-purple-800 hover:brightness-110 active:scale-98 text-white rounded-2xl font-display font-black text-base sm:text-lg shadow-xl shadow-purple-900/30 border border-purple-400/40 uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <span>🎴</span>
+              <span>A la Carta</span>
+            </button>
+          </div>
+        )}
 
         {/* 3. Botón Destacado: Otros Juegos */}
         <button
@@ -143,6 +188,68 @@ export default function MainMenu({
           ℹ️ Ver Reglas de la Casa
         </button>
       </div>
+
+      {/* Popup de confirmación de Nueva Partida (nativo de la app) */}
+      {showNewGameConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-game-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setShowNewGameConfirm(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#161214] border-2 border-amber-500/50 rounded-3xl p-6 shadow-2xl text-stone-100 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="text-2xl">🆕</span>
+              <h3
+                id="new-game-confirm-title"
+                className="text-lg font-display font-black text-amber-400"
+              >
+                ¿Iniciar Nueva Partida?
+              </h3>
+            </div>
+
+            <p className="text-sm text-stone-300 leading-relaxed mb-3">
+              Se limpiará la sesión guardada
+              {savedGameLabel ? (
+                <>
+                  {' '}
+                  (<strong className="text-amber-300">{savedGameLabel}</strong>)
+                </>
+              ) : null}{' '}
+              y se rebarajarán todos los mazos.
+            </p>
+
+            <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-500/30 text-xs text-emerald-200 mb-5 flex items-center gap-2">
+              <span>✅</span>
+              <span>Tus jugadores y preferencias se conservarán intactos.</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowNewGameConfirm(false)}
+                className="py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-stone-300 hover:text-white border border-stone-700 font-bold text-xs uppercase tracking-wider transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNewGameConfirm(false);
+                  onNewGame?.();
+                }}
+                className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-95 text-stone-950 font-display font-black text-xs uppercase tracking-wider border border-amber-300 shadow-lg transition cursor-pointer"
+              >
+                Sí, reiniciar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

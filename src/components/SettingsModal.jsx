@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { soundManager } from '../utils/soundEffects';
 
 export default function SettingsModal({
@@ -15,14 +15,25 @@ export default function SettingsModal({
   hasActiveSession = false,
   onResetSession = null,
 }) {
+  const [confirmingReset, setConfirmingReset] = useState(false);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setConfirmingReset(false);
+      return;
+    }
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (confirmingReset) {
+          setConfirmingReset(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, confirmingReset, onClose]);
 
   if (!isOpen) return null;
 
@@ -160,23 +171,40 @@ export default function SettingsModal({
                   Limpia la sesión en curso y rebaraja los mazos. Conserva intactos tus jugadores y preferencias.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      '¿Terminar la partida actual y limpiar la sesión en curso? Tu mesa de jugadores y tus preferencias se conservarán intactas.'
-                    )
-                  ) {
-                    soundManager.playTick(500);
-                    onResetSession();
-                    onClose();
-                  }
-                }}
-                className="w-full py-2.5 px-3 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 active:scale-98 border border-rose-500/50 text-rose-200 hover:text-white font-display font-black text-xs uppercase tracking-wider transition cursor-pointer"
-              >
-                🔄 {hasActiveSession ? 'Terminar Partida Actual' : 'Reiniciar Sesión y Mazos'}
-              </button>
+              {!confirmingReset ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playTick(550);
+                    setConfirmingReset(true);
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 active:scale-98 border border-rose-500/50 text-rose-200 hover:text-white font-display font-black text-xs uppercase tracking-wider transition cursor-pointer"
+                >
+                  🔄 {hasActiveSession ? 'Terminar Partida Actual' : 'Reiniciar Sesión y Mazos'}
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingReset(false)}
+                    className="py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 border border-stone-700 text-stone-300 font-bold text-xs uppercase tracking-wider transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundManager.playTick(500);
+                      setConfirmingReset(false);
+                      onResetSession();
+                      onClose();
+                    }}
+                    className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 border border-rose-400 text-white font-display font-black text-xs uppercase tracking-wider transition cursor-pointer"
+                  >
+                    Sí, confirmar
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}

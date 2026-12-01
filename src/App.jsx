@@ -39,6 +39,26 @@ const GAME_SCREENS = new Set([
   'trivia_bomba',
 ]);
 
+const PLAYABLE_GAME_SCREENS = new Set([
+  'game',
+  'freemode',
+  'cuarto_rey',
+  'verdad_reto',
+  'caballos',
+  'apuestas',
+  'trivia_bomba',
+]);
+
+const SAVED_GAME_LABELS = {
+  game: 'Ruleta',
+  freemode: 'A la Carta',
+  cuarto_rey: 'Cuarto Rey',
+  verdad_reto: 'Verdad o Reto',
+  caballos: 'Caballos',
+  apuestas: 'Apuestas',
+  trivia_bomba: 'Trivia Bomba',
+};
+
 function bootstrapInitialState() {
   const table = loadTableState();
   const sessionResult = loadSessionState(table.players);
@@ -50,10 +70,18 @@ function bootstrapInitialState() {
     if (s.decks) {
       deckManager.restore(s.decks);
     }
+    const restoredScreen = s.screen || defaultScreen;
+    const restoredLastGame =
+      s.lastGameScreen && PLAYABLE_GAME_SCREENS.has(s.lastGameScreen)
+        ? s.lastGameScreen
+        : PLAYABLE_GAME_SCREENS.has(restoredScreen)
+        ? restoredScreen
+        : null;
     return {
       players: table.players,
       preferences: table.preferences,
-      screen: s.screen || defaultScreen,
+      screen: restoredScreen,
+      lastGameScreen: restoredLastGame,
       currentPlayerIndex: s.currentPlayerIndex || 0,
       selectedFreePlayType: s.selectedFreePlayType ?? null,
       currentCard: s.currentCard?.card || null,
@@ -72,6 +100,7 @@ function bootstrapInitialState() {
     players: table.players,
     preferences: table.preferences,
     screen: defaultScreen,
+    lastGameScreen: null,
     currentPlayerIndex: 0,
     selectedFreePlayType: null,
     currentCard: null,
@@ -96,6 +125,7 @@ export default function App() {
 
   // 2. Estado de Sesión Activa (persistido en dando_jugo_session_v1)
   const [screen, setScreen] = useState(initial.screen);
+  const [lastGameScreen, setLastGameScreen] = useState(initial.lastGameScreen);
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(initial.currentPlayerIndex);
   const [currentCard, setCurrentCard] = useState(initial.currentCard);
   const [cardModalState, setCardModalState] = useState(initial.cardModalState);
@@ -114,6 +144,13 @@ export default function App() {
 
   const skipNextSessionSaveRef = useRef(false);
   const isFirstTableEffectRef = useRef(true);
+
+  // Registrar la última pantalla jugable para el botón "Continuar" en Menú Principal
+  useEffect(() => {
+    if (PLAYABLE_GAME_SCREENS.has(screen) && screen !== lastGameScreen) {
+      setLastGameScreen(screen);
+    }
+  }, [screen, lastGameScreen]);
 
   // Persistir Mesa y Preferencias cada vez que cambian
   useEffect(() => {
@@ -153,8 +190,11 @@ export default function App() {
       setHasActiveSession(true);
     }
 
+    const effectiveLastGameScreen = PLAYABLE_GAME_SCREENS.has(screen) ? screen : lastGameScreen;
+
     saveSessionState({
       screen,
+      lastGameScreen: effectiveLastGameScreen,
       currentPlayerIndex,
       selectedFreePlayType,
       currentCard: currentCard
@@ -174,6 +214,7 @@ export default function App() {
     sessionIssue,
     hasActiveSession,
     screen,
+    lastGameScreen,
     currentPlayerIndex,
     selectedFreePlayType,
     currentCard,
@@ -260,6 +301,7 @@ export default function App() {
     deckManager.reset();
     verdadRetoManager.resetAll();
     setHasActiveSession(false);
+    setLastGameScreen(null);
     setSessionIssue(null);
     setCurrentPlayerIndex(0);
     setCurrentCard(null);
@@ -285,6 +327,13 @@ export default function App() {
     }
 
     setScreen(recovered.screen || (players.length >= 2 ? 'menu' : 'players'));
+    setLastGameScreen(
+      recovered.lastGameScreen && PLAYABLE_GAME_SCREENS.has(recovered.lastGameScreen)
+        ? recovered.lastGameScreen
+        : PLAYABLE_GAME_SCREENS.has(recovered.screen)
+        ? recovered.screen
+        : null
+    );
     setCurrentPlayerIndex(recovered.currentPlayerIndex || 0);
     setSelectedFreePlayType(recovered.selectedFreePlayType ?? null);
     setCurrentCard(recovered.currentCard?.card || null);
@@ -426,6 +475,10 @@ export default function App() {
         <MainMenu
           players={players}
           currentMode={currentMode}
+          hasSavedGame={Boolean(hasActiveSession && lastGameScreen)}
+          savedGameLabel={lastGameScreen ? SAVED_GAME_LABELS[lastGameScreen] : null}
+          onContinue={() => setScreen(lastGameScreen || 'game')}
+          onNewGame={handleResetSession}
           onPlay={() => {
             setSelectedFreePlayType(null);
             setScreen('game');
@@ -511,7 +564,6 @@ export default function App() {
             disabled={isSpinning}
             onClick={() => {
               if (isSpinning) return;
-              setSelectedFreePlayType(null);
               setScreen('menu');
             }}
             className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-200 font-bold px-2.5 py-1.5 rounded-xl border border-stone-700/80 transition shadow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"

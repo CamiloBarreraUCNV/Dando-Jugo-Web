@@ -236,11 +236,22 @@ export function saveTableState({ players, preferences }) {
 
 // --- Validación y normalización de Sesión Activa ---
 
+export const PLAYABLE_SCREENS = [
+  'game',
+  'freemode',
+  'cuarto_rey',
+  'verdad_reto',
+  'caballos',
+  'apuestas',
+  'trivia_bomba',
+];
+
 function createEmptySession(defaultScreen = 'menu') {
   return {
     version: STORAGE_VERSION,
     updatedAt: Date.now(),
     screen: defaultScreen,
+    lastGameScreen: PLAYABLE_SCREENS.includes(defaultScreen) ? defaultScreen : null,
     currentPlayerIndex: 0,
     selectedFreePlayType: null,
     currentCard: null,
@@ -442,10 +453,17 @@ export function loadSessionState(players = []) {
     ? parsed.games
     : {};
 
+  const safeLastGameScreen = PLAYABLE_SCREENS.includes(parsed.lastGameScreen)
+    ? parsed.lastGameScreen
+    : PLAYABLE_SCREENS.includes(safeScreen)
+    ? safeScreen
+    : null;
+
   const normalizedSession = {
     version: STORAGE_VERSION,
     updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
     screen: safeScreen,
+    lastGameScreen: safeLastGameScreen,
     currentPlayerIndex: safePlayerIndex,
     selectedFreePlayType: safeFreePlayType,
     currentCard: safeCurrentCard,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CuartoReyDeckManager, CARD_RULES } from '../utils/cuartoReyDeck';
+import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 import logoImg from '../assets/Logos/DandoJugoLogotransp2 4.png';
@@ -511,14 +512,36 @@ export default function CuartoReyGame({
   onBack,
   onOpenSettings,
 }) {
-  const [deckManager] = useState(() => new CuartoReyDeckManager());
+  const [savedSlice] = useState(() => loadGameSessionSlice('cuarto_rey'));
+  const [deckManager] = useState(() => {
+    const mgr = new CuartoReyDeckManager();
+    if (savedSlice) {
+      mgr.restore(savedSlice);
+    }
+    return mgr;
+  });
   const [stats, setStats] = useState(() => deckManager.getStats());
-  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
+  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(() =>
+    Number.isInteger(savedSlice?.currentPlayerIndex) && savedSlice.currentPlayerIndex >= 0
+      ? savedSlice.currentPlayerIndex
+      : 0
+  );
   const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [isDrawing, setIsDrawing] = useState(false);
-  const [revealedCard, setRevealedCard] = useState(null);
-  const [victimPlayer, setVictimPlayer] = useState(null);
-  const [showClimaxModal, setShowClimaxModal] = useState(false);
+  const [revealedCard, setRevealedCard] = useState(() => savedSlice?.revealedCard || null);
+  const [victimPlayer, setVictimPlayer] = useState(() => savedSlice?.victimPlayer || null);
+  const [showClimaxModal, setShowClimaxModal] = useState(() => Boolean(savedSlice?.showClimaxModal));
+
+  // Persistir estado de Cuarto Rey ante cada cambio relevante
+  useEffect(() => {
+    saveGameSessionSlice('cuarto_rey', {
+      ...deckManager.serialize(),
+      currentPlayerIndex,
+      revealedCard,
+      victimPlayer,
+      showClimaxModal,
+    });
+  }, [deckManager, stats, currentPlayerIndex, revealedCard, victimPlayer, showClimaxModal]);
 
   // Jugador activo
   const activePlayer =

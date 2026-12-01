@@ -3,6 +3,7 @@ import {
   TriviaBombaManager,
   getCategoryStyle,
 } from '../utils/triviaBombaData';
+import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
@@ -86,13 +87,26 @@ export default function TriviaBombaGame({
           { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
         ];
 
-  // Instancia única del motor de juego
-  const [manager] = useState(() => new TriviaBombaManager({ players: effectivePlayers }));
+  const [savedSlice] = useState(() => loadGameSessionSlice('trivia_bomba'));
+
+  // Instancia única del motor de juego (hidratada si existía sesión)
+  const [manager] = useState(() => {
+    const mgr = new TriviaBombaManager({ players: effectivePlayers });
+    if (savedSlice) {
+      mgr.restore(savedSlice);
+    }
+    return mgr;
+  });
 
   // Estado sincronizado desde el motor
   const [gameState, setGameState] = useState(() => manager.getSnapshot());
 
-  // Estado de feedback visual de respuesta
+  // Si se recargó con la bomba activa, entra en pausa segura sin revelar el tiempo secreto
+  const [isPausedByReload, setIsPausedByReload] = useState(
+    () => Boolean(savedSlice && savedSlice.status === 'running')
+  );
+
+  // Estado de feedback visual de respuesta (efímero, no se persiste)
   const [feedback, setFeedback] = useState(null);
   const [selectedKey, setSelectedKey] = useState(null);
   const [isAnswering, setIsAnswering] = useState(false);
@@ -101,10 +115,14 @@ export default function TriviaBombaGame({
   // Referencia al intervalo del temporizador invisible
   const timerRef = useRef(null);
 
+  const persistSlice = () => {
+    saveGameSessionSlice('trivia_bomba', manager.serialize());
+  };
+
   // Sincronizar jugadores si cambian
   useEffect(() => {
     manager.setPlayers(effectivePlayers);
-    syncState();
+    setGameState(manager.getSnapshot());
   }, [effectivePlayers]);
 
   // Limpiar temporizador al desmontar
@@ -116,20 +134,11 @@ export default function TriviaBombaGame({
 
   const syncState = () => {
     setGameState(manager.getSnapshot());
+    persistSlice();
   };
 
-  // Iniciar la ronda
-  const handleStartRound = () => {
-    soundManager.playFuseSizzle();
-    soundManager.playTimerStart();
-    manager.startRound();
-    syncState();
-    setFeedback(null);
-    setSelectedKey(null);
-    setIsAnswering(false);
-    setShowBlastFlash(false);
-
-    // Iniciar el temporizador invisible
+  // Arrancar el intervalo del reloj invisible (usado al iniciar o al reanudar tras recarga)
+  const startInvisibleTimer = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       const tickResult = manager.tick(1);
@@ -137,6 +146,7 @@ export default function TriviaBombaGame({
 
       if (tickResult.isExploded) {
         clearInterval(timerRef.current);
+        timerRef.current = null;
         soundManager.playBombBlast(); // 💥 Gran detonación sub-bass con ruido blanco y metralla
 
         // Disparar flash visual (Paso 3 y 4)
@@ -149,11 +159,37 @@ export default function TriviaBombaGame({
     }, 1000);
   };
 
+  // Reanudar la mecha tras una recarga sin revelar el tiempo secreto
+  const handleResumeRound = () => {
+    soundManager.playFuseSizzle();
+    soundManager.playTimerStart();
+    setIsPausedByReload(false);
+    startInvisibleTimer();
+  };
+
+  // Iniciar la ronda
+  const handleStartRound = () => {
+    soundManager.playFuseSizzle();
+    soundManager.playTimerStart();
+    manager.startRound();
+    setIsPausedByReload(false);
+    setFeedback(null);
+    setSelectedKey(null);
+    setIsAnswering(false);
+    setShowBlastFlash(false);
+    syncState();
+    startInvisibleTimer();
+  };
+
   // Detener y reiniciar
   const handleResetGame = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
     soundManager.playTick(500);
     manager.reset();
+    setIsPausedByReload(false);
     setFeedback(null);
     setSelectedKey(null);
     setIsAnswering(false);
@@ -163,7 +199,7 @@ export default function TriviaBombaGame({
 
   // Procesar respuesta a una alternativa
   const handleSelectOption = (key) => {
-    if (gameState.status !== 'running' || isAnswering) return;
+    if (gameState.status !== 'running' || isAnswering || isPausedByReload) return;
 
     setIsAnswering(true);
     setSelectedKey(key);
@@ -407,6 +443,34 @@ export default function TriviaBombaGame({
               </div>
             )}
 
+            {/* Banner de Pausa al Recargar (sin revelar segundos restantes) */}
+            {isPausedByReload && (
+              <div className="w-full p-3 rounded-xl bg-amber-950/90 border-2 border-amber-400/80 text-center my-1.5 flex flex-col items-center gap-2 shadow-lg">
+                <div className="text-xs sm:text-sm font-black text-amber-300">
+                  ⏸ Mecha pausada al recargar
+                </div>
+                <p className="text-[11px] text-stone-200 leading-snug max-w-xs">
+                  Tu pozo, el turno y el tiempo secreto siguen intactos. Reanuda cuando estén listos para seguir pasando el teléfono.
+                </p>
+                <div className="w-full flex items-center gap-2 mt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleResumeRound}
+                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-500 hover:brightness-110 active:scale-95 text-stone-950 font-black text-xs uppercase tracking-wider shadow cursor-pointer"
+                  >
+                    ▶ Reanudar Mecha
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetGame}
+                    className="py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700 font-bold text-xs cursor-pointer"
+                  >
+                    ↺ Reiniciar
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 4 Alternativas de Respuesta (A, B, C, D) */}
             <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 mt-1">
               {['A', 'B', 'C', 'D'].map((key) => {
@@ -417,7 +481,7 @@ export default function TriviaBombaGame({
                   <button
                     key={key}
                     onClick={() => handleSelectOption(key)}
-                    disabled={isAnswering}
+                    disabled={isAnswering || isPausedByReload}
                     className={`p-2 sm:p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
                       isSelected && isWrongFeedback
                         ? 'bg-red-950/90 border-[#DC143C] text-red-200'

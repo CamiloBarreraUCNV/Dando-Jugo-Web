@@ -5,6 +5,7 @@ import {
   DEFAULT_TRACK_LENGTH,
   DEFAULT_HURDLES_COUNT,
 } from '../utils/caballosData';
+import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
@@ -234,23 +235,33 @@ export default function CarreraCaballosGame({
           { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
         ];
 
-  // Instancia del motor de carrera
-  const [manager] = useState(
-    () => new CaballosRaceManager({ trackLength: DEFAULT_TRACK_LENGTH, hurdlesCount: DEFAULT_HURDLES_COUNT })
-  );
+  const [savedSlice] = useState(() => loadGameSessionSlice('caballos'));
+
+  // Instancia del motor de carrera (hidratada si existía sesión)
+  const [manager] = useState(() => {
+    const mgr = new CaballosRaceManager({
+      trackLength: DEFAULT_TRACK_LENGTH,
+      hurdlesCount: DEFAULT_HURDLES_COUNT,
+    });
+    if (savedSlice) {
+      mgr.restore(savedSlice);
+    }
+    return mgr;
+  });
 
   // Estados del juego
-  const [phase, setPhase] = useState('betting'); // 'betting' | 'racing' | 'finished'
-  const [positions, setPositions] = useState({ corazones: 0, diamantes: 0, treboles: 0, picas: 0 });
-  const [hurdles, setHurdles] = useState([]);
-  const [lastEvent, setLastEvent] = useState(null);
+  const [phase, setPhase] = useState(() => manager.phase); // 'betting' | 'racing' | 'finished'
+  const [positions, setPositions] = useState(() => ({ ...manager.positions }));
+  const [hurdles, setHurdles] = useState(() => manager.hurdles.map((h) => ({ ...h })));
+  const [lastEvent, setLastEvent] = useState(() => savedSlice?.lastEvent || null);
+  // autoRun es efímero: siempre inicia en false al recargar
   const [autoRun, setAutoRun] = useState(false);
   const [autoRunSpeed] = useState(1300); // ms entre cartas
   const autoRunTimerRef = useRef(null);
 
   // Estados interactivos para Paso 3 (Modales y animaciones)
-  const [activeHurdleModal, setActiveHurdleModal] = useState(null);
-  const [showWinnerModal, setShowWinnerModal] = useState(false);
+  const [activeHurdleModal, setActiveHurdleModal] = useState(() => savedSlice?.activeHurdleModal || null);
+  const [showWinnerModal, setShowWinnerModal] = useState(() => Boolean(savedSlice?.showWinnerModal));
   const [stumbledHorseId, setStumbledHorseId] = useState(null);
   const [advancingHorseId, setAdvancingHorseId] = useState(null);
   const resumeAutoRunAfterModal = useRef(false);
@@ -259,25 +270,41 @@ export default function CarreraCaballosGame({
   const [draftBets, setDraftBets] = useState(() => {
     const initial = {};
     effectivePlayers.forEach((p, idx) => {
+      const savedDraft = savedSlice?.draftBets?.[p.id];
       const defaultHorse = HORSES[idx % HORSES.length].id;
-      initial[p.id] = {
-        horseId: defaultHorse,
-        sips: 2,
-        isAlSeco: false,
-      };
+      initial[p.id] = savedDraft
+        ? {
+            horseId: savedDraft.horseId || defaultHorse,
+            sips: Number.isFinite(savedDraft.sips) ? savedDraft.sips : 2,
+            isAlSeco: Boolean(savedDraft.isAlSeco),
+          }
+        : {
+            horseId: defaultHorse,
+            sips: 2,
+            isAlSeco: false,
+          };
     });
     return initial;
   });
 
-  const [activeBetPlayerId, setActiveBetPlayerId] = useState(effectivePlayers[0]?.id || '1');
+  const [activeBetPlayerId, setActiveBetPlayerId] = useState(() => {
+    if (savedSlice?.activeBetPlayerId && effectivePlayers.some((p) => p.id === savedSlice.activeBetPlayerId)) {
+      return savedSlice.activeBetPlayerId;
+    }
+    return effectivePlayers[0]?.id || '1';
+  });
 
-  // Sincronizar estado inicial desde el motor
+  // Persistir estado de Carrera de Caballos ante cada cambio relevante
   useEffect(() => {
-    const snap = manager.getSnapshot();
-    setPositions(snap.positions);
-    setHurdles(snap.hurdles);
-    setPhase(snap.phase);
-  }, [manager]);
+    saveGameSessionSlice('caballos', {
+      ...manager.serialize(),
+      draftBets,
+      activeBetPlayerId,
+      lastEvent,
+      activeHurdleModal,
+      showWinnerModal,
+    });
+  }, [manager, phase, positions, hurdles, draftBets, activeBetPlayerId, lastEvent, activeHurdleModal, showWinnerModal]);
 
   // Manejador del Auto-Run
   useEffect(() => {

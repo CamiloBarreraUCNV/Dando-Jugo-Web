@@ -12,6 +12,8 @@ export default function SettingsModal({
   onToggleWheelSound,
   keepScreenOn,
   onToggleKeepScreenOn,
+  hasActiveSession = false,
+  onResetSession = null,
 }) {
   useEffect(() => {
     if (!isOpen) return;
@@ -146,9 +148,42 @@ export default function SettingsModal({
           </div>
         </div>
 
+        {/* 5. Reiniciar / Terminar Partida (conserva mesa y preferencias) */}
+        {onResetSession && (
+          <div className="mt-4 pt-4 border-t border-stone-800/80">
+            <div className="p-3.5 rounded-2xl bg-rose-950/25 border border-rose-500/30 flex flex-col gap-2.5">
+              <div>
+                <span className="font-bold text-sm text-rose-200 block">
+                  Reiniciar / Terminar Partida
+                </span>
+                <span className="text-xs text-stone-400 leading-snug block mt-0.5">
+                  Limpia la sesión en curso y rebaraja los mazos. Conserva intactos tus jugadores y preferencias.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      '¿Terminar la partida actual y limpiar la sesión en curso? Tu mesa de jugadores y tus preferencias se conservarán intactas.'
+                    )
+                  ) {
+                    soundManager.playTick(500);
+                    onResetSession();
+                    onClose();
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 active:scale-98 border border-rose-500/50 text-rose-200 hover:text-white font-display font-black text-xs uppercase tracking-wider transition cursor-pointer"
+              >
+                🔄 {hasActiveSession ? 'Terminar Partida Actual' : 'Reiniciar Sesión y Mazos'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           onClick={onClose}
-          className="mt-6 w-full py-3 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-98 text-stone-950 rounded-xl font-display font-black text-sm uppercase tracking-wide transition shadow-lg border border-amber-300"
+          className="mt-5 w-full py-3 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-98 text-stone-950 rounded-xl font-display font-black text-sm uppercase tracking-wide transition shadow-lg border border-amber-300"
         >
           Guardar y Volver
         </button>

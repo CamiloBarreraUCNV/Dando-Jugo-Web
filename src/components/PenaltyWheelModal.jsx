@@ -76,44 +76,71 @@ function getFallbackReto() {
   return FALLBACK_RETOS[idx];
 }
 
-export default function PenaltyWheelModal({ isOpen, onClose, currentMode }) {
+export default function PenaltyWheelModal({
+  isOpen,
+  onClose,
+  currentMode,
+  initialResult = null,
+  initialRetoDetalle = null,
+  onPenaltyStateChange = null,
+}) {
   const frameRef = useRef(null);
   const stripRef = useRef(null);
   const cell0Ref = useRef(null);
   const cell1Ref = useRef(null);
 
   const [isSpinning, setIsSpinning] = useState(false);
-  const [result, setResult] = useState(null);
-  const [retoDetalle, setRetoDetalle] = useState(null);
-  const [isStopped, setIsStopped] = useState(false);
+  const [result, setResult] = useState(initialResult);
+  const [retoDetalle, setRetoDetalle] = useState(initialRetoDetalle);
+  const [isStopped, setIsStopped] = useState(Boolean(initialResult));
 
   const activeModeObj = GAME_MODES.find((m) => m.id === currentMode) || GAME_MODES[1];
   const slices = PENALTY_CONFIGS[currentMode] || PENALTY_CONFIGS.caja;
 
   useEffect(() => {
-    // Al abrir o cerrar: resetear de manera limpia y absoluta todo estado de giro
+    // Al abrir o cerrar: nunca retomar un giro interrumpido; si había resultado finalizado, restaurarlo
     setIsSpinning(false);
-    setIsStopped(false);
-    setResult(null);
-    setRetoDetalle(null);
 
-    if (frameRef.current) {
-      frameRef.current.classList.remove('stopped');
-    }
     if (stripRef.current) {
       stripRef.current.style.transition = 'none';
       stripRef.current.style.transform = 'translateY(0)';
     }
 
-    if (!isOpen) return;
+    if (!isOpen) {
+      setIsStopped(false);
+      setResult(null);
+      setRetoDetalle(null);
+      if (frameRef.current) {
+        frameRef.current.classList.remove('stopped');
+      }
+      return;
+    }
 
-    if (cell0Ref.current) {
-      paintCell(cell0Ref.current, {
-        icon: '🎰',
-        word: '¿Qué te tocará?',
-        label: 'CASTIGO',
-        color: '#ff8b22',
-      });
+    if (initialResult) {
+      setResult(initialResult);
+      setRetoDetalle(initialRetoDetalle || null);
+      setIsStopped(true);
+      if (frameRef.current) {
+        frameRef.current.classList.add('stopped');
+      }
+      if (cell0Ref.current) {
+        paintCell(cell0Ref.current, initialResult);
+      }
+    } else {
+      setIsStopped(false);
+      setResult(null);
+      setRetoDetalle(null);
+      if (frameRef.current) {
+        frameRef.current.classList.remove('stopped');
+      }
+      if (cell0Ref.current) {
+        paintCell(cell0Ref.current, {
+          icon: '🎰',
+          word: '¿Qué te tocará?',
+          label: 'CASTIGO',
+          color: '#ff8b22',
+        });
+      }
     }
 
     const handleKeyDown = (e) => {
@@ -121,7 +148,7 @@ export default function PenaltyWheelModal({ isOpen, onClose, currentMode }) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, slices]);
+  }, [isOpen, slices, initialResult, initialRetoDetalle]);
 
   const paintCell = (cell, item) => {
     if (!cell || !item) return;
@@ -219,14 +246,24 @@ export default function PenaltyWheelModal({ isOpen, onClose, currentMode }) {
         soundManager.playPenaltyTick();
       }
 
+      let finalReto = null;
       if (targetSlice.id === 'reto') {
         try {
           const reto = deckManager.getRandomReto(currentMode);
-          setRetoDetalle(reto || getFallbackReto());
+          finalReto = reto || getFallbackReto();
+          setRetoDetalle(finalReto);
         } catch (err) {
           console.error('Error al obtener reto:', err);
-          setRetoDetalle(getFallbackReto());
+          finalReto = getFallbackReto();
+          setRetoDetalle(finalReto);
         }
+      }
+
+      if (onPenaltyStateChange) {
+        onPenaltyStateChange({
+          result: targetSlice,
+          retoDetalle: finalReto,
+        });
       }
     } catch (err) {
       console.error('Error durante el giro de castigo:', err);

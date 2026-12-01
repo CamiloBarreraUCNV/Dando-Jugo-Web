@@ -501,6 +501,74 @@ export class VerdadRetoDeckManager {
       retosDescartados: this.discards.reto[validLevel].length,
     };
   }
+
+  /**
+   * Exporta mazos y descartes por tipo y nivel (solo IDs)
+   */
+  serialize() {
+    const mapLevels = (group) => ({
+      clasico: (group.clasico || []).map((c) => c.id),
+      picante: (group.picante || []).map((c) => c.id),
+      extremo: (group.extremo || []).map((c) => c.id),
+    });
+
+    return {
+      decks: {
+        verdad: mapLevels(this.decks.verdad),
+        reto: mapLevels(this.decks.reto),
+      },
+      discards: {
+        verdad: mapLevels(this.discards.verdad),
+        reto: mapLevels(this.discards.reto),
+      },
+    };
+  }
+
+  /**
+   * Restaura mazos y descartes por tipo y nivel sin rebarajar ni repetir descartes
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+
+    for (const tipo of ['verdad', 'reto']) {
+      const poolAll = tipo === 'verdad' ? VERDADES_DATA : RETOS_DATA;
+      for (const lvl of ['clasico', 'picante', 'extremo']) {
+        const source = poolAll.filter((item) => item.nivel === lvl);
+        const byId = new Map(source.map((item) => [item.id, item]));
+        const savedDeckIds = snapshot.decks?.[tipo]?.[lvl];
+        const savedDiscardIds = snapshot.discards?.[tipo]?.[lvl];
+
+        if (!Array.isArray(savedDeckIds) && !Array.isArray(savedDiscardIds)) {
+          this.decks[tipo][lvl] = shuffle(source);
+          this.discards[tipo][lvl] = [];
+          continue;
+        }
+
+        const seen = new Set();
+        const hydratedDiscards = [];
+        for (const id of savedDiscardIds || []) {
+          if (!seen.has(id) && byId.has(id)) {
+            seen.add(id);
+            hydratedDiscards.push(byId.get(id));
+          }
+        }
+
+        const hydratedDeck = [];
+        for (const id of savedDeckIds || []) {
+          if (!seen.has(id) && byId.has(id)) {
+            seen.add(id);
+            hydratedDeck.push(byId.get(id));
+          }
+        }
+
+        const unseen = source.filter((item) => !seen.has(item.id));
+        this.decks[tipo][lvl] = unseen.length > 0 ? [...shuffle(unseen), ...hydratedDeck] : hydratedDeck;
+        this.discards[tipo][lvl] = hydratedDiscards;
+      }
+    }
+
+    return true;
+  }
 }
 
 export const verdadRetoManager = new VerdadRetoDeckManager();

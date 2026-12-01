@@ -205,11 +205,37 @@ export function resolverInstruccionMinijuego(titulo, modeId = 'caja') {
 
 class DeckManager {
   constructor() {
+    this.reset();
+  }
+
+  _getMainSources() {
+    return {
+      trivia: triviaData,
+      minijuego: minijuegosData,
+      jugo: jugoData,
+      reto: hoja7Data,
+    };
+  }
+
+  _getSubSources() {
+    return {
+      probable: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('probable')),
+      chupistica: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('chupistica')),
+      mimica: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('mimica')),
+      nunca: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('nunca')),
+      versus: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('versus')),
+    };
+  }
+
+  reset() {
+    const mainSources = this._getMainSources();
+    const subSources = this._getSubSources();
+
     this.decks = {
-      trivia: shuffle(triviaData),
-      minijuego: shuffle(minijuegosData),
-      jugo: shuffle(jugoData),
-      reto: shuffle(hoja7Data),
+      trivia: shuffle(mainSources.trivia),
+      minijuego: shuffle(mainSources.minijuego),
+      jugo: shuffle(mainSources.jugo),
+      reto: shuffle(mainSources.reto),
     };
 
     this.discards = {
@@ -221,11 +247,11 @@ class DeckManager {
 
     // Sub-mazos independientes para selección libre / a la carta (filtrado normalizado tolerante a tildes y variantes)
     this.subDecks = {
-      probable: shuffle(minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('probable'))),
-      chupistica: shuffle(minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('chupistica'))),
-      mimica: shuffle(minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('mimica'))),
-      nunca: shuffle(minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('nunca'))),
-      versus: shuffle(minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('versus'))),
+      probable: shuffle(subSources.probable),
+      chupistica: shuffle(subSources.chupistica),
+      mimica: shuffle(subSources.mimica),
+      nunca: shuffle(subSources.nunca),
+      versus: shuffle(subSources.versus),
     };
 
     this.subDiscards = {
@@ -235,6 +261,91 @@ class DeckManager {
       nunca: [],
       versus: [],
     };
+  }
+
+  /**
+   * Exporta el estado actual de mazos y descartes usando solo IDs para persistencia compacta.
+   */
+  serialize() {
+    const mapIds = (group) => {
+      const result = {};
+      for (const [key, list] of Object.entries(group)) {
+        result[key] = Array.isArray(list) ? list.map((card) => card.id) : [];
+      }
+      return result;
+    };
+
+    return {
+      decks: mapIds(this.decks),
+      discards: mapIds(this.discards),
+      subDecks: mapIds(this.subDecks),
+      subDiscards: mapIds(this.subDiscards),
+    };
+  }
+
+  /**
+   * Hidrata mazos y descartes desde un snapshot serializado sin rebarajar ni repetir descartes.
+   * Si el catálogo tiene cartas nuevas que no estaban en el snapshot, se añaden al fondo del mazo.
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+
+    const hydrateGroup = (sources, savedDecks, savedDiscards) => {
+      const nextDecks = {};
+      const nextDiscards = {};
+
+      for (const [key, sourceList] of Object.entries(sources)) {
+        const byId = new Map(sourceList.map((card) => [card.id, card]));
+        const rawDeckIds = savedDecks && Array.isArray(savedDecks[key]) ? savedDecks[key] : null;
+        const rawDiscardIds = savedDiscards && Array.isArray(savedDiscards[key]) ? savedDiscards[key] : null;
+
+        if (!rawDeckIds && !rawDiscardIds) {
+          nextDecks[key] = shuffle(sourceList);
+          nextDiscards[key] = [];
+          continue;
+        }
+
+        const seen = new Set();
+        const hydratedDiscards = [];
+        for (const id of rawDiscardIds || []) {
+          if (!seen.has(id) && byId.has(id)) {
+            seen.add(id);
+            hydratedDiscards.push(byId.get(id));
+          }
+        }
+
+        const hydratedDeck = [];
+        for (const id of rawDeckIds || []) {
+          if (!seen.has(id) && byId.has(id)) {
+            seen.add(id);
+            hydratedDeck.push(byId.get(id));
+          }
+        }
+
+        // Cartas nuevas del catálogo que no estaban ni en mazo ni en descarte van al fondo (sin alterar el tope)
+        const unseenCards = [];
+        for (const card of sourceList) {
+          if (!seen.has(card.id)) {
+            unseenCards.push(card);
+          }
+        }
+
+        nextDecks[key] = unseenCards.length > 0 ? [...shuffle(unseenCards), ...hydratedDeck] : hydratedDeck;
+        nextDiscards[key] = hydratedDiscards;
+      }
+
+      return { nextDecks, nextDiscards };
+    };
+
+    const main = hydrateGroup(this._getMainSources(), snapshot.decks, snapshot.discards);
+    const sub = hydrateGroup(this._getSubSources(), snapshot.subDecks, snapshot.subDiscards);
+
+    this.decks = main.nextDecks;
+    this.discards = main.nextDiscards;
+    this.subDecks = sub.nextDecks;
+    this.subDiscards = sub.nextDiscards;
+
+    return true;
   }
 
   // Extracción tradicional por categoría principal (Ruleta)

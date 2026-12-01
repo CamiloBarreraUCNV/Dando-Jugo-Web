@@ -254,6 +254,76 @@ export class CuartoReyDeckManager {
       isGameOver: this.kingsDrawn >= 4,
     };
   }
+
+  /**
+   * Exporta el estado del mazo en formato compacto (solo IDs)
+   */
+  serialize() {
+    return {
+      deck: this.deck.map((c) => c.id),
+      discards: this.discards.map((c) => c.id),
+      kingsDrawn: this.kingsDrawn,
+    };
+  }
+
+  /**
+   * Restaura el mazo desde un snapshot serializado sin rebarajar ni repetir cartas
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    if (!Array.isArray(snapshot.deck) && !Array.isArray(snapshot.discards)) return false;
+
+    const catalog = new Map();
+    for (const suit of SUITS) {
+      for (const val of VALUES) {
+        const rule = CARD_RULES[val];
+        const id = `${val}-${suit.id}`;
+        catalog.set(id, {
+          id,
+          value: val,
+          suit,
+          isKing: val === 'K',
+          rule: { ...rule },
+        });
+      }
+    }
+
+    const seen = new Set();
+    const restoredDiscards = [];
+    let kingsCount = 0;
+
+    for (const id of snapshot.discards || []) {
+      if (!seen.has(id) && catalog.has(id)) {
+        seen.add(id);
+        const card = { ...catalog.get(id), rule: { ...catalog.get(id).rule } };
+        if (card.isKing) {
+          kingsCount += 1;
+          card.kingNumber = kingsCount;
+          card.isFourthKing = kingsCount === 4;
+          if (card.isFourthKing) {
+            card.rule.title = card.rule.fourthKingTitle;
+            card.rule.description = card.rule.fourthKingDescription;
+          }
+        }
+        restoredDiscards.push(card);
+      }
+    }
+
+    const restoredDeck = [];
+    for (const id of snapshot.deck || []) {
+      if (!seen.has(id) && catalog.has(id)) {
+        seen.add(id);
+        restoredDeck.push({ ...catalog.get(id), rule: { ...catalog.get(id).rule } });
+      }
+    }
+
+    this.discards = restoredDiscards;
+    this.deck = restoredDeck;
+    this.kingsDrawn = Number.isInteger(snapshot.kingsDrawn)
+      ? Math.max(kingsCount, Math.min(this.totalKings, snapshot.kingsDrawn))
+      : kingsCount;
+    return true;
+  }
 }
 
 export const cuartoReyDeck = new CuartoReyDeckManager();

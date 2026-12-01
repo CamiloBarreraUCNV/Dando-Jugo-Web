@@ -385,6 +385,81 @@ export class TriviaBombaManager {
       questionsRemaining: this.deck.length,
     };
   }
+
+  /**
+   * Exporta el estado de la ronda (incluyendo el reloj secreto para persistencia interna, sin exponerlo en UI)
+   */
+  serialize() {
+    return {
+      status: this.status,
+      currentPlayerIndex: this.currentPlayerIndex,
+      pot: this.pot,
+      correctCount: this.correctCount,
+      wrongCount: this.wrongCount,
+      deck: this.deck.map((q) => q.id),
+      usedQuestions: this.usedQuestions.map((q) => q.id),
+      currentQuestionId: this.currentQuestion ? this.currentQuestion.id : null,
+      targetDuration: this.targetDuration,
+      elapsedTime: this.elapsedTime,
+      victimPlayer: this.victimPlayer,
+    };
+  }
+
+  /**
+   * Hidrata el estado de Trivia Bomba desde un snapshot persistido
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+
+    const byId = new Map(this.questionsPool.map((q) => [q.id, q]));
+    const seen = new Set();
+
+    const restoredUsed = [];
+    for (const id of Array.isArray(snapshot.usedQuestions) ? snapshot.usedQuestions : []) {
+      if (!seen.has(id) && byId.has(id)) {
+        seen.add(id);
+        restoredUsed.push(byId.get(id));
+      }
+    }
+
+    const restoredDeck = [];
+    for (const id of Array.isArray(snapshot.deck) ? snapshot.deck : []) {
+      if (!seen.has(id) && byId.has(id)) {
+        seen.add(id);
+        restoredDeck.push(byId.get(id));
+      }
+    }
+
+    const unseen = this.questionsPool.filter((q) => !seen.has(q.id));
+    this.usedQuestions = restoredUsed;
+    this.deck = unseen.length > 0 ? [...shuffleArray(unseen), ...restoredDeck] : restoredDeck;
+
+    this.status = ['idle', 'running', 'exploded'].includes(snapshot.status) ? snapshot.status : 'idle';
+    this.currentPlayerIndex =
+      Number.isInteger(snapshot.currentPlayerIndex) && snapshot.currentPlayerIndex >= 0
+        ? snapshot.currentPlayerIndex % this.players.length
+        : 0;
+    this.pot = Number.isFinite(snapshot.pot) ? Math.max(this.basePot, snapshot.pot) : this.basePot;
+    this.correctCount = Number.isInteger(snapshot.correctCount) ? Math.max(0, snapshot.correctCount) : 0;
+    this.wrongCount = Number.isInteger(snapshot.wrongCount) ? Math.max(0, snapshot.wrongCount) : 0;
+    this.targetDuration = Number.isFinite(snapshot.targetDuration)
+      ? Math.max(this.minDuration, Math.min(this.maxDuration, snapshot.targetDuration))
+      : 60;
+    this.elapsedTime = Number.isFinite(snapshot.elapsedTime)
+      ? Math.max(0, Math.min(this.targetDuration, snapshot.elapsedTime))
+      : 0;
+    this.victimPlayer = snapshot.victimPlayer || null;
+
+    if (snapshot.currentQuestionId !== null && snapshot.currentQuestionId !== undefined && byId.has(snapshot.currentQuestionId)) {
+      this.currentQuestion = byId.get(snapshot.currentQuestionId);
+    } else if (this.deck.length > 0) {
+      this.currentQuestion = this.deck[this.deck.length - 1];
+    } else {
+      this.currentQuestion = null;
+    }
+
+    return true;
+  }
 }
 
 // Instancia compartida exportada por conveniencia

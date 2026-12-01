@@ -519,6 +519,75 @@ export class CaballosRaceManager {
       isTied: leaders.length > 1,
     };
   }
+
+  /**
+   * Exporta el estado completo de la carrera en formato compacto
+   */
+  serialize() {
+    return {
+      phase: this.phase,
+      trackLength: this.trackLength,
+      hurdlesCount: this.hurdlesCount,
+      positions: { ...this.positions },
+      hurdles: this.hurdles.map((h) => ({
+        step: h.step,
+        cardId: h.card?.id,
+        revealed: Boolean(h.revealed),
+      })),
+      raceDeck: this.raceDeck.map((c) => c.id),
+      discardPile: this.discardPile.map((c) => c.id),
+      bets: this.bets,
+      winnerId: this.winner ? this.winner.id : null,
+      results: this.results,
+    };
+  }
+
+  /**
+   * Restaura una carrera guardada sin perder posiciones, vallas ni mazo
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+
+    const byId = new Map(createDeck().map((c) => [c.id, c]));
+
+    this.phase = ['betting', 'racing', 'finished'].includes(snapshot.phase) ? snapshot.phase : 'betting';
+    this.trackLength = Number.isInteger(snapshot.trackLength) ? snapshot.trackLength : DEFAULT_TRACK_LENGTH;
+    this.hurdlesCount = Number.isInteger(snapshot.hurdlesCount) ? snapshot.hurdlesCount : DEFAULT_HURDLES_COUNT;
+
+    if (snapshot.positions && typeof snapshot.positions === 'object') {
+      this.positions = {
+        corazones: Number.isFinite(snapshot.positions.corazones) ? snapshot.positions.corazones : 0,
+        diamantes: Number.isFinite(snapshot.positions.diamantes) ? snapshot.positions.diamantes : 0,
+        treboles: Number.isFinite(snapshot.positions.treboles) ? snapshot.positions.treboles : 0,
+        picas: Number.isFinite(snapshot.positions.picas) ? snapshot.positions.picas : 0,
+      };
+    }
+
+    if (Array.isArray(snapshot.hurdles) && snapshot.hurdles.length > 0) {
+      const hydratedHurdles = snapshot.hurdles
+        .filter((h) => h && byId.has(h.cardId))
+        .map((h) => ({
+          step: h.step,
+          card: byId.get(h.cardId),
+          revealed: Boolean(h.revealed),
+        }));
+      if (hydratedHurdles.length > 0) {
+        this.hurdles = hydratedHurdles;
+      }
+    }
+
+    if (Array.isArray(snapshot.raceDeck)) {
+      this.raceDeck = snapshot.raceDeck.filter((id) => byId.has(id)).map((id) => byId.get(id));
+    }
+    if (Array.isArray(snapshot.discardPile)) {
+      this.discardPile = snapshot.discardPile.filter((id) => byId.has(id)).map((id) => byId.get(id));
+    }
+
+    this.bets = snapshot.bets && typeof snapshot.bets === 'object' ? snapshot.bets : {};
+    this.winner = snapshot.winnerId ? HORSES.find((h) => h.id === snapshot.winnerId) || null : null;
+    this.results = snapshot.results || (this.winner ? this.calculateSettlement(this.winner.id) : null);
+    return true;
+  }
 }
 
 // Instancia compartida única por defecto

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Roulette from './components/Roulette';
 import CardModal from './components/CardModal';
 import ModeSelectorModal from './components/ModeSelectorModal';
@@ -6,6 +6,7 @@ import PenaltyWheelModal from './components/PenaltyWheelModal';
 import MainMenu from './components/MainMenu';
 import PlayerSetup from './components/PlayerSetup';
 import SettingsModal from './components/SettingsModal';
+import SessionRecoveryModal from './components/SessionRecoveryModal';
 import FreePlaySelector from './components/FreePlaySelector';
 import CategoryDeckView from './components/CategoryDeckView';
 import OtherGamesScreen from './components/OtherGamesScreen';
@@ -15,63 +16,172 @@ import CarreraCaballosGame from './components/CarreraCaballosGame';
 import JuegoApuestasGame from './components/JuegoApuestasGame';
 import TriviaBombaGame from './components/TriviaBombaGame';
 import { deckManager, GAME_MODES, GAME_TYPES } from './utils/deckManager';
+import { verdadRetoManager } from './utils/verdadRetoData';
+import {
+  loadTableState,
+  saveTableState,
+  loadSessionState,
+  saveSessionState,
+  clearSessionState,
+} from './utils/sessionStorage';
 import { soundManager } from './utils/soundEffects';
 import { getAnimalAvatar } from './utils/animalAvatars';
 import { wakeLockManager } from './utils/wakeLockManager';
 
+const GAME_SCREENS = new Set([
+  'game',
+  'freemode',
+  'other_games',
+  'cuarto_rey',
+  'verdad_reto',
+  'caballos',
+  'apuestas',
+  'trivia_bomba',
+]);
+
+function bootstrapInitialState() {
+  const table = loadTableState();
+  const sessionResult = loadSessionState(table.players);
+
+  const defaultScreen = table.players.length >= 2 ? 'menu' : 'players';
+
+  if (sessionResult.status === 'ok' && sessionResult.session) {
+    const s = sessionResult.session;
+    if (s.decks) {
+      deckManager.restore(s.decks);
+    }
+    return {
+      players: table.players,
+      preferences: table.preferences,
+      screen: s.screen || defaultScreen,
+      currentPlayerIndex: s.currentPlayerIndex || 0,
+      selectedFreePlayType: s.selectedFreePlayType ?? null,
+      currentCard: s.currentCard?.card || null,
+      cardModalState: s.currentCard?.modalState || null,
+      showPenaltyModal: Boolean(s.penaltyModal?.isOpen),
+      penaltyModalState: {
+        result: s.penaltyModal?.result || null,
+        retoDetalle: s.penaltyModal?.retoDetalle || null,
+      },
+      hasActiveSession: true,
+      sessionIssue: null,
+    };
+  }
+
+  return {
+    players: table.players,
+    preferences: table.preferences,
+    screen: defaultScreen,
+    currentPlayerIndex: 0,
+    selectedFreePlayType: null,
+    currentCard: null,
+    cardModalState: null,
+    showPenaltyModal: false,
+    penaltyModalState: { result: null, retoDetalle: null },
+    hasActiveSession: false,
+    sessionIssue: sessionResult.status === 'incompatible' ? sessionResult.issue : null,
+  };
+}
+
 export default function App() {
-  // 1. Estado de Jugadores (recuperado de localStorage)
-  const [players, setPlayers] = useState(() => {
-    try {
-      const saved = localStorage.getItem('dando_jugo_players');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [initial] = useState(() => bootstrapInitialState());
 
-  // 2. Pantalla activa: 'players' (si no hay jugadores), 'menu' (menú principal), 'game' (ruleta), o 'freemode' (a la carta)
-  const [screen, setScreen] = useState(() => {
-    try {
-      const saved = localStorage.getItem('dando_jugo_players');
-      const list = saved ? JSON.parse(saved) : [];
-      return list.length >= 2 ? 'menu' : 'players';
-    } catch {
-      return 'players';
-    }
-  });
+  // 1. Estado de Jugadores y Preferencias (persistido en dando_jugo_table_v1 + claves legacy)
+  const [players, setPlayers] = useState(initial.players);
+  const [isDarkMode, setIsDarkMode] = useState(initial.preferences.theme !== 'light');
+  const [volume, setVolume] = useState(initial.preferences.volume);
+  const [wheelSound, setWheelSound] = useState(initial.preferences.wheelSound);
+  const [keepScreenOn, setKeepScreenOn] = useState(initial.preferences.keepScreenOn);
+  const [currentMode, setCurrentMode] = useState(initial.preferences.mode);
 
-  // 3. Índice del jugador actual en turno
-  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
+  // 2. Estado de Sesión Activa (persistido en dando_jugo_session_v1)
+  const [screen, setScreen] = useState(initial.screen);
+  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(initial.currentPlayerIndex);
+  const [currentCard, setCurrentCard] = useState(initial.currentCard);
+  const [cardModalState, setCardModalState] = useState(initial.cardModalState);
+  const [selectedFreePlayType, setSelectedFreePlayType] = useState(initial.selectedFreePlayType);
+  const [showPenaltyModal, setShowPenaltyModal] = useState(initial.showPenaltyModal);
+  const [penaltyModalState, setPenaltyModalState] = useState(initial.penaltyModalState);
+  const [hasActiveSession, setHasActiveSession] = useState(initial.hasActiveSession);
+  const [sessionIssue, setSessionIssue] = useState(initial.sessionIssue);
+  const [deckRevision, setDeckRevision] = useState(0);
 
-  // 4. Configuración de Opciones (Tema, Audio y Wake Lock)
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    return localStorage.getItem('dando_jugo_theme') !== 'light';
-  });
-  const [volume, setVolume] = useState(() => {
-    const v = localStorage.getItem('dando_jugo_volume');
-    return v !== null ? parseFloat(v) : 1.0;
-  });
-  const [wheelSound, setWheelSound] = useState(() => {
-    return localStorage.getItem('dando_jugo_wheelsound') !== 'false';
-  });
-  const [keepScreenOn, setKeepScreenOn] = useState(() => {
-    return localStorage.getItem('dando_jugo_wakelock') !== 'false';
-  });
-
-  // 5. Modo de juego actual
-  const [currentMode, setCurrentMode] = useState(() => {
-    return localStorage.getItem('dando_jugo_mode') || 'caja';
-  });
-
-  // 6. Estados de modales y juego
-  const [currentCard, setCurrentCard] = useState(null);
-  const [selectedFreePlayType, setSelectedFreePlayType] = useState(null);
+  // 3. Estados efímeros de UI (NO se persisten)
   const [isSpinning, setIsSpinning] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showModeModal, setShowModeModal] = useState(false);
-  const [showPenaltyModal, setShowPenaltyModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  const skipNextSessionSaveRef = useRef(false);
+  const isFirstTableEffectRef = useRef(true);
+
+  // Persistir Mesa y Preferencias cada vez que cambian
+  useEffect(() => {
+    if (isFirstTableEffectRef.current) {
+      isFirstTableEffectRef.current = false;
+      return;
+    }
+    saveTableState({
+      players,
+      preferences: {
+        mode: currentMode,
+        theme: isDarkMode ? 'dark' : 'light',
+        volume,
+        wheelSound,
+        keepScreenOn,
+      },
+    });
+  }, [players, currentMode, isDarkMode, volume, wheelSound, keepScreenOn]);
+
+  // Persistir Sesión Activa automáticamente (nunca sobrescribe si hay conflicto pendiente de resolver)
+  useEffect(() => {
+    if (sessionIssue) return;
+    if (skipNextSessionSaveRef.current) {
+      skipNextSessionSaveRef.current = false;
+      return;
+    }
+
+    const shouldPersist =
+      hasActiveSession ||
+      GAME_SCREENS.has(screen) ||
+      Boolean(currentCard) ||
+      showPenaltyModal;
+
+    if (!shouldPersist) return;
+
+    if (!hasActiveSession) {
+      setHasActiveSession(true);
+    }
+
+    saveSessionState({
+      screen,
+      currentPlayerIndex,
+      selectedFreePlayType,
+      currentCard: currentCard
+        ? {
+            card: currentCard,
+            modalState: cardModalState,
+          }
+        : null,
+      penaltyModal: {
+        isOpen: showPenaltyModal,
+        result: penaltyModalState.result,
+        retoDetalle: penaltyModalState.retoDetalle,
+      },
+      decks: deckManager.serialize(),
+    });
+  }, [
+    sessionIssue,
+    hasActiveSession,
+    screen,
+    currentPlayerIndex,
+    selectedFreePlayType,
+    currentCard,
+    cardModalState,
+    showPenaltyModal,
+    penaltyModalState,
+    deckRevision,
+  ]);
 
   // Sincronizar audio con soundManager y desbloquear AudioContext en el primer toque de usuario (Requisito iOS Safari / Chrome Mobile)
   useEffect(() => {
@@ -113,10 +223,9 @@ export default function App() {
   const nextPlayer = players.length > 1 ? players[(currentPlayerIndex + 1) % players.length] : null;
   const selectedGameTypeObj = GAME_TYPES.find((g) => g.id === selectedFreePlayType) || (selectedFreePlayType === 'random' ? { name: 'Al Azar' } : null);
 
-  // Guardar jugadores
+  // Guardar jugadores (mesa) conservando preferencias
   const handleSavePlayers = (newPlayers) => {
     setPlayers(newPlayers);
-    localStorage.setItem('dando_jugo_players', JSON.stringify(newPlayers));
     setCurrentPlayerIndex(0);
     setScreen('menu');
   };
@@ -124,31 +233,79 @@ export default function App() {
   // Cambiar modo de juego
   const handleSelectMode = (modeId) => {
     setCurrentMode(modeId);
-    localStorage.setItem('dando_jugo_mode', modeId);
     soundManager.playTick(750);
   };
 
   // Ajustes de opciones
   const handleToggleTheme = () => {
-    const next = !isDarkMode;
-    setIsDarkMode(next);
-    localStorage.setItem('dando_jugo_theme', next ? 'dark' : 'light');
+    setIsDarkMode((prev) => !prev);
   };
 
   const handleChangeVolume = (val) => {
     setVolume(val);
-    localStorage.setItem('dando_jugo_volume', val.toString());
   };
 
   const handleToggleWheelSound = (val) => {
     setWheelSound(val);
-    localStorage.setItem('dando_jugo_wheelsound', val ? 'true' : 'false');
   };
 
   const handleToggleKeepScreenOn = (val) => {
     setKeepScreenOn(val);
-    localStorage.setItem('dando_jugo_wakelock', val ? 'true' : 'false');
   };
+
+  // Reiniciar / terminar partida: limpia la sesión activa pero conserva mesa y preferencias
+  const handleResetSession = useCallback(() => {
+    skipNextSessionSaveRef.current = true;
+    clearSessionState();
+    deckManager.reset();
+    verdadRetoManager.resetAll();
+    setHasActiveSession(false);
+    setSessionIssue(null);
+    setCurrentPlayerIndex(0);
+    setCurrentCard(null);
+    setCardModalState(null);
+    setSelectedFreePlayType(null);
+    setShowPenaltyModal(false);
+    setPenaltyModalState({ result: null, retoDetalle: null });
+    setIsSpinning(false);
+    setDeckRevision((r) => r + 1);
+    setScreen(players.length >= 2 ? 'menu' : 'players');
+  }, [players.length]);
+
+  // Recuperar lo compatible desde una sesión con advertencia de versión/referencias
+  const handleRecoverCompatible = useCallback(() => {
+    const recovered = sessionIssue?.recoverableSession;
+    if (!recovered) {
+      handleResetSession();
+      return;
+    }
+
+    if (recovered.decks) {
+      deckManager.restore(recovered.decks);
+    }
+
+    setScreen(recovered.screen || (players.length >= 2 ? 'menu' : 'players'));
+    setCurrentPlayerIndex(recovered.currentPlayerIndex || 0);
+    setSelectedFreePlayType(recovered.selectedFreePlayType ?? null);
+    setCurrentCard(recovered.currentCard?.card || null);
+    setCardModalState(recovered.currentCard?.modalState || null);
+    setShowPenaltyModal(Boolean(recovered.penaltyModal?.isOpen));
+    setPenaltyModalState({
+      result: recovered.penaltyModal?.result || null,
+      retoDetalle: recovered.penaltyModal?.retoDetalle || null,
+    });
+    setHasActiveSession(true);
+    setSessionIssue(null);
+    setDeckRevision((r) => r + 1);
+  }, [sessionIssue, players.length, handleResetSession]);
+
+  const handleCardModalStateChange = useCallback((nextState) => {
+    setCardModalState(nextState);
+  }, []);
+
+  const handlePenaltyStateChange = useCallback((nextState) => {
+    setPenaltyModalState(nextState);
+  }, []);
 
   // Detección automática si la tarjeta requiere otro jugador objetivo / víctima
   const detectTargetPlayer = (card, playerInTurn) => {
@@ -188,8 +345,10 @@ export default function App() {
   // Manejo de giro de ruleta (Modo Clásico)
   const handleSpinEnd = (selectedCategory) => {
     const card = deckManager.drawCard(selectedCategory.id, currentMode);
+    setDeckRevision((r) => r + 1);
     if (card) {
       const target = detectTargetPlayer(card, activePlayer);
+      setCardModalState(null);
       setCurrentCard({
         ...card,
         targetPlayer: target,
@@ -203,8 +362,10 @@ export default function App() {
   const handleSelectSpecificGame = (gameTypeId) => {
     setSelectedFreePlayType(gameTypeId);
     const card = deckManager.drawSpecificCard(gameTypeId, currentMode);
+    setDeckRevision((r) => r + 1);
     if (card) {
       const target = detectTargetPlayer(card, activePlayer);
+      setCardModalState(null);
       setCurrentCard({
         ...card,
         targetPlayer: target,
@@ -223,16 +384,20 @@ export default function App() {
 
   const handleCloseCard = () => {
     setCurrentCard(null);
+    setCardModalState(null);
     advanceTurn();
   };
 
   const handleTriggerPenalty = () => {
     setCurrentCard(null);
+    setCardModalState(null);
+    setPenaltyModalState({ result: null, retoDetalle: null });
     setShowPenaltyModal(true);
   };
 
   const handleClosePenalty = () => {
     setShowPenaltyModal(false);
+    setPenaltyModalState({ result: null, retoDetalle: null });
     advanceTurn();
   };
 
@@ -343,21 +508,27 @@ export default function App() {
         {/* Zona Izquierda: Navegación y Switch de Modo */}
         <div className="flex items-center gap-1.5">
           <button
+            disabled={isSpinning}
             onClick={() => {
+              if (isSpinning) return;
               setSelectedFreePlayType(null);
               setScreen('menu');
             }}
-            className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-200 font-bold px-2.5 py-1.5 rounded-xl border border-stone-700/80 transition shadow"
-            title="Volver al Menú Principal"
+            className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-200 font-bold px-2.5 py-1.5 rounded-xl border border-stone-700/80 transition shadow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"
+            title={isSpinning ? 'Espera a que termine el giro' : 'Volver al Menú Principal'}
           >
             <span>🏠</span>
             <span className="hidden sm:inline">Menú</span>
           </button>
 
           <button
-            onClick={() => setScreen(isFreeMode ? 'game' : 'freemode')}
-            className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-amber-300 font-black px-2.5 py-1.5 rounded-xl border border-amber-500/40 transition shadow-sm"
-            title={isFreeMode ? 'Cambiar a modo Ruleta' : 'Cambiar a modo A la Carta'}
+            disabled={isSpinning}
+            onClick={() => {
+              if (isSpinning) return;
+              setScreen(isFreeMode ? 'game' : 'freemode');
+            }}
+            className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-amber-300 font-black px-2.5 py-1.5 rounded-xl border border-amber-500/40 transition shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"
+            title={isSpinning ? 'Espera a que termine el giro' : isFreeMode ? 'Cambiar a modo Ruleta' : 'Cambiar a modo A la Carta'}
           >
             <span>{isFreeMode ? '🎯 Ruleta' : '🎴 A la Carta'}</span>
           </button>
@@ -366,9 +537,13 @@ export default function App() {
         {/* Zona Central: Modo de Intensidad / Dificultad */}
         <div className="flex items-center justify-center">
           <button
-            onClick={() => setShowModeModal(true)}
-            className={`text-xs px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-sm active:scale-95 transition ${activeModeObj.badgeColor}`}
-            title="Cambiar nivel de consumo / dificultad"
+            disabled={isSpinning}
+            onClick={() => {
+              if (isSpinning) return;
+              setShowModeModal(true);
+            }}
+            className={`text-xs px-2.5 py-1 rounded-full border flex items-center gap-1.5 shadow-sm active:scale-95 transition disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed ${activeModeObj.badgeColor}`}
+            title={isSpinning ? 'Espera a que termine el giro' : 'Cambiar nivel de consumo / dificultad'}
           >
             <span>{activeModeObj.icon}</span>
             <span className="font-bold hidden md:inline">{activeModeObj.name}</span>
@@ -380,9 +555,13 @@ export default function App() {
         <div className="flex items-center gap-1.5">
           {keepScreenOn && (
             <button
-              onClick={() => setShowSettingsModal(true)}
-              className="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold px-2 py-1 rounded-xl border border-amber-500/30 transition flex items-center gap-1 active:scale-95"
-              title="Pantalla siempre encendida: Activa"
+              disabled={isSpinning}
+              onClick={() => {
+                if (isSpinning) return;
+                setShowSettingsModal(true);
+              }}
+              className="text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold px-2 py-1 rounded-xl border border-amber-500/30 transition flex items-center gap-1 active:scale-95 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"
+              title={isSpinning ? 'Espera a que termine el giro' : 'Pantalla siempre encendida: Activa'}
             >
               <span>🔆</span>
               <span className="hidden sm:inline text-[10px]">On</span>
@@ -390,9 +569,13 @@ export default function App() {
           )}
 
           <button
-            onClick={() => setShowSettingsModal(true)}
-            className="text-sm bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-300 font-bold p-1.5 rounded-xl border border-stone-700/80 transition"
-            title="Opciones y Ajustes"
+            disabled={isSpinning}
+            onClick={() => {
+              if (isSpinning) return;
+              setShowSettingsModal(true);
+            }}
+            className="text-sm bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-300 font-bold p-1.5 rounded-xl border border-stone-700/80 transition disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"
+            title={isSpinning ? 'Espera a que termine el giro' : 'Opciones y Ajustes'}
           >
             ⚙️
           </button>
@@ -528,8 +711,13 @@ export default function App() {
 
               {/* Acceso Rápido Ruleta de Castigo (Estilizado Speakeasy / Spicy) */}
               <button
-                onClick={() => setShowPenaltyModal(true)}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-red-950 via-rose-900/80 to-red-950 hover:from-red-900 hover:via-rose-800 hover:to-red-900 border-2 border-red-500/60 hover:border-red-400 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-200 active:scale-98 flex items-center justify-center gap-2.5 shadow-lg shadow-red-950/60 group"
+                disabled={isSpinning}
+                onClick={() => {
+                  if (isSpinning) return;
+                  setShowPenaltyModal(true);
+                }}
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-red-950 via-rose-900/80 to-red-950 hover:from-red-900 hover:via-rose-800 hover:to-red-900 border-2 border-red-500/60 hover:border-red-400 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wider transition-all duration-200 active:scale-98 flex items-center justify-center gap-2.5 shadow-lg shadow-red-950/60 group disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed"
+                title={isSpinning ? 'Espera a que termine el giro' : 'Abrir Ruleta del Jugoso (Castigo)'}
               >
                 <span className="text-base group-hover:rotate-12 transition-transform">🎲</span>
                 <span className="drop-shadow-sm">Ruleta del Jugoso (Castigo)</span>
@@ -574,6 +762,8 @@ export default function App() {
           currentMode={currentMode}
           onClose={handleCloseCard}
           onTriggerPenalty={handleTriggerPenalty}
+          initialModalState={cardModalState}
+          onModalStateChange={handleCardModalStateChange}
         />
       )}
 
@@ -582,6 +772,9 @@ export default function App() {
         isOpen={showPenaltyModal}
         onClose={handleClosePenalty}
         currentMode={currentMode}
+        initialResult={penaltyModalState.result}
+        initialRetoDetalle={penaltyModalState.retoDetalle}
+        onPenaltyStateChange={handlePenaltyStateChange}
       />
 
       {/* Modal de Selección de Modos de Juego */}
@@ -604,6 +797,16 @@ export default function App() {
         onToggleWheelSound={handleToggleWheelSound}
         keepScreenOn={keepScreenOn}
         onToggleKeepScreenOn={handleToggleKeepScreenOn}
+        hasActiveSession={hasActiveSession}
+        onResetSession={handleResetSession}
+      />
+
+      {/* Modal de Recuperación / Reinicio Explicado por Sesión Incompatible */}
+      <SessionRecoveryModal
+        issue={sessionIssue}
+        playersCount={players.length}
+        onRecoverCompatible={handleRecoverCompatible}
+        onResetSession={handleResetSession}
       />
 
       {/* Modal de Reglas de la Casa */}

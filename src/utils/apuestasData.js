@@ -363,6 +363,67 @@ export class ApuestasGameManager {
       lastResult: this.lastResult,
     };
   }
+
+  /**
+   * Exporta el estado de la partida en formato compacto (solo IDs)
+   */
+  serialize() {
+    return {
+      deck: this.deck.map((c) => c.id),
+      discardPile: this.discardPile.map((c) => c.id),
+      currentCardId: this.currentCard ? this.currentCard.id : null,
+      pot: this.pot,
+      streak: this.streak,
+      canPass: this.canPass,
+      currentPlayerIndex: this.currentPlayerIndex,
+      lastResult: this.lastResult,
+    };
+  }
+
+  /**
+   * Restaura una partida guardada sin alterar cartas ni pozo
+   */
+  restore(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const byId = new Map(createDeck().map((c) => [c.id, c]));
+
+    const seen = new Set();
+    const restoredCard = snapshot.currentCardId && byId.has(snapshot.currentCardId)
+      ? byId.get(snapshot.currentCardId)
+      : null;
+    if (restoredCard) seen.add(restoredCard.id);
+
+    const restoredDiscards = [];
+    for (const id of Array.isArray(snapshot.discardPile) ? snapshot.discardPile : []) {
+      if (!seen.has(id) && byId.has(id)) {
+        seen.add(id);
+        restoredDiscards.push(byId.get(id));
+      }
+    }
+
+    const restoredDeck = [];
+    for (const id of Array.isArray(snapshot.deck) ? snapshot.deck : []) {
+      if (!seen.has(id) && byId.has(id)) {
+        seen.add(id);
+        restoredDeck.push(byId.get(id));
+      }
+    }
+
+    if (!restoredCard && restoredDeck.length === 0) return false;
+
+    this.deck = restoredDeck;
+    this.discardPile = restoredDiscards;
+    this.currentCard = restoredCard || this.deck.pop();
+    this.pot = Number.isFinite(snapshot.pot) ? Math.max(1, snapshot.pot) : 1;
+    this.streak = Number.isInteger(snapshot.streak) ? Math.max(0, snapshot.streak) : 0;
+    this.canPass = Boolean(snapshot.canPass);
+    this.currentPlayerIndex =
+      Number.isInteger(snapshot.currentPlayerIndex) && snapshot.currentPlayerIndex >= 0
+        ? snapshot.currentPlayerIndex % this.players.length
+        : 0;
+    this.lastResult = snapshot.lastResult || null;
+    return true;
+  }
 }
 
 // Instancia compartida por defecto

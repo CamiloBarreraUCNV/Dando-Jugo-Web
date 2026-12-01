@@ -51,10 +51,18 @@ export function detectCardTimeSeconds(card) {
   return null;
 }
 
-export default function CardModal({ card, activePlayer, currentMode, onClose, onTriggerPenalty }) {
-  const [revealedTrivia, setRevealedTrivia] = useState(false);
-  const [selectedOption, setSelectedOption] = useState(null);
-  const [triviaStatus, setTriviaStatus] = useState(null); // 'correct' | 'wrong' | null
+export default function CardModal({
+  card,
+  activePlayer,
+  currentMode,
+  onClose,
+  onTriggerPenalty,
+  initialModalState = null,
+  onModalStateChange = null,
+}) {
+  const [revealedTrivia, setRevealedTrivia] = useState(() => Boolean(initialModalState?.revealedTrivia));
+  const [selectedOption, setSelectedOption] = useState(() => initialModalState?.selectedOption ?? null);
+  const [triviaStatus, setTriviaStatus] = useState(() => initialModalState?.triviaStatus ?? null); // 'correct' | 'wrong' | null
 
   // Identificación de tipo de tarjeta
   const isTrivia = card?.categoriaJuego?.toLowerCase() === 'trivia';
@@ -66,14 +74,27 @@ export default function CardModal({ card, activePlayer, currentMode, onClose, on
   // Estado del Cronómetro interactivo
   const detectedTime = detectCardTimeSeconds(card);
   const initialTime = detectedTime || 30;
-  const [showTimer, setShowTimer] = useState(Boolean(detectedTime) && allowTimer);
-  const [timerSeconds, setTimerSeconds] = useState(initialTime);
-  const [totalDuration, setTotalDuration] = useState(initialTime);
+  const savedTimer = initialModalState?.timer || null;
+  const [showTimer, setShowTimer] = useState(() =>
+    savedTimer ? Boolean(savedTimer.showTimer) && allowTimer : Boolean(detectedTime) && allowTimer
+  );
+  const [timerSeconds, setTimerSeconds] = useState(() =>
+    savedTimer && Number.isFinite(savedTimer.timerSeconds) ? savedTimer.timerSeconds : initialTime
+  );
+  const [totalDuration, setTotalDuration] = useState(() =>
+    savedTimer && Number.isFinite(savedTimer.totalDuration) ? savedTimer.totalDuration : initialTime
+  );
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const [isTimerFinished, setIsTimerFinished] = useState(false);
+  const [isTimerFinished, setIsTimerFinished] = useState(() => Boolean(savedTimer?.isTimerFinished));
+  const [pausedByReload, setPausedByReload] = useState(() => Boolean(savedTimer?.pausedByReload));
 
-  // Reiniciar estado si cambia la tarjeta
+  const cardIdentityRef = React.useRef(card);
+
+  // Reiniciar estado solo cuando cambia a una tarjeta distinta (preservando hidratación inicial)
   useEffect(() => {
+    if (cardIdentityRef.current === card) return;
+    cardIdentityRef.current = card;
+
     const time = detectCardTimeSeconds(card);
     const secs = time || 30;
     const cardIsNunca = normalizeTitle(card?.titulo).includes('nunca') ||
@@ -87,10 +108,44 @@ export default function CardModal({ card, activePlayer, currentMode, onClose, on
     setTotalDuration(secs);
     setIsTimerRunning(false);
     setIsTimerFinished(false);
+    setPausedByReload(false);
     setRevealedTrivia(false);
     setSelectedOption(null);
     setTriviaStatus(null);
   }, [card]);
+
+  // Notificar cambios de estado del modal para persistencia en sesión
+  useEffect(() => {
+    if (!card || !onModalStateChange) return;
+    onModalStateChange({
+      revealedTrivia,
+      selectedOption,
+      triviaStatus,
+      timer: allowTimer
+        ? {
+            showTimer,
+            timerSeconds,
+            totalDuration,
+            isTimerFinished,
+            wasRunning: isTimerRunning,
+            pausedByReload,
+          }
+        : null,
+    });
+  }, [
+    card,
+    allowTimer,
+    revealedTrivia,
+    selectedOption,
+    triviaStatus,
+    showTimer,
+    timerSeconds,
+    totalDuration,
+    isTimerRunning,
+    isTimerFinished,
+    pausedByReload,
+    onModalStateChange,
+  ]);
 
   // Soporte de tecla Escape para cerrar o pausar el modal
   useEffect(() => {
@@ -137,6 +192,7 @@ export default function CardModal({ card, activePlayer, currentMode, onClose, on
       setTimerSeconds(totalDuration);
     }
     setIsTimerFinished(false);
+    setPausedByReload(false);
     soundManager.playTimerStart();
     setIsTimerRunning(true);
   };
@@ -148,6 +204,7 @@ export default function CardModal({ card, activePlayer, currentMode, onClose, on
   const handleResetTimer = (newDuration = totalDuration) => {
     setIsTimerRunning(false);
     setIsTimerFinished(false);
+    setPausedByReload(false);
     setTimerSeconds(newDuration);
     setTotalDuration(newDuration);
   };
@@ -398,7 +455,13 @@ export default function CardModal({ card, activePlayer, currentMode, onClose, on
                         {formatTimerDigits(timerSeconds)}
                       </div>
                       <span className="text-[10px] text-slate-400 font-medium">
-                        {isTimerFinished ? '¡Tiempo agotado!' : isTimerRunning ? 'Cuenta regresiva activa' : 'Listo para iniciar'}
+                        {isTimerFinished
+                          ? '¡Tiempo agotado!'
+                          : isTimerRunning
+                          ? 'Cuenta regresiva activa'
+                          : pausedByReload
+                          ? '⏸ Pausado al recargar — pulsa Seguir'
+                          : 'Listo para iniciar'}
                       </span>
                     </div>
 

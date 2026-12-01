@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   ApuestasGameManager,
 } from '../utils/apuestasData';
+import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
@@ -88,29 +89,45 @@ export default function JuegoApuestasGame({
           { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
         ];
 
-  // Instancia única del motor
-  const [manager] = useState(() => new ApuestasGameManager({ players: effectivePlayers }));
+  const [savedSlice] = useState(() => loadGameSessionSlice('apuestas'));
+
+  // Instancia única del motor (hidratada si existía sesión)
+  const [manager] = useState(() => {
+    const mgr = new ApuestasGameManager({ players: effectivePlayers });
+    if (savedSlice) {
+      mgr.restore(savedSlice);
+    }
+    return mgr;
+  });
 
   // Estado sincronizado desde el motor
   const [currentCard, setCurrentCard] = useState(() => manager.currentCard);
   const [cardsRemaining, setCardsRemaining] = useState(() => manager.deck.length);
-  const [discardPile, setDiscardPile] = useState(() => manager.discardPile);
+  const [discardPile, setDiscardPile] = useState(() => [...manager.discardPile]);
   const [pot, setPot] = useState(() => manager.pot);
   const [streak, setStreak] = useState(() => manager.streak);
   const [canPass, setCanPass] = useState(() => manager.canPass);
   const [activePlayer, setActivePlayer] = useState(() => manager.getActivePlayer());
   const [odds, setOdds] = useState(() => manager.getOdds());
-  const [lastResult, setLastResult] = useState(null);
+  const [lastResult, setLastResult] = useState(() => manager.lastResult);
   const [isFlipping, setIsFlipping] = useState(false);
 
   // Estados de Modales del Paso 3
-  const [jackpotModalData, setJackpotModalData] = useState(null);
+  const [jackpotModalData, setJackpotModalData] = useState(() => savedSlice?.jackpotModalData || null);
 
   // Sincronizar jugadores si cambian
   useEffect(() => {
     manager.setPlayers(effectivePlayers);
     syncState();
   }, [effectivePlayers]);
+
+  // Persistir estado de Juego de las Apuestas
+  useEffect(() => {
+    saveGameSessionSlice('apuestas', {
+      ...manager.serialize(),
+      jackpotModalData,
+    });
+  }, [manager, currentCard, cardsRemaining, pot, streak, canPass, activePlayer, lastResult, jackpotModalData]);
 
   const syncState = () => {
     const snap = manager.getSnapshot();

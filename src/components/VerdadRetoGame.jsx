@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { verdadRetoManager, INTENSITY_LEVELS } from '../utils/verdadRetoData';
+import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
@@ -230,11 +231,41 @@ export default function VerdadRetoGame({
   onBack,
   onOpenSettings,
 }) {
-  const [currentLevel, setCurrentLevel] = useState('clasico');
-  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
-  const [consecutiveVerdades, setConsecutiveVerdades] = useState(0);
-  const [activeCard, setActiveCard] = useState(null);
-  const [chickenPenaltyCard, setChickenPenaltyCard] = useState(null);
+  const [savedSlice] = useState(() => {
+    const slice = loadGameSessionSlice('verdad_reto');
+    if (slice) {
+      verdadRetoManager.restore(slice);
+    }
+    return slice;
+  });
+
+  const [currentLevel, setCurrentLevel] = useState(() =>
+    ['clasico', 'picante', 'extremo'].includes(savedSlice?.currentLevel) ? savedSlice.currentLevel : 'clasico'
+  );
+  const [currentPlayerIndex, setCurrentPlayerIndex] = useState(() =>
+    Number.isInteger(savedSlice?.currentPlayerIndex) && savedSlice.currentPlayerIndex >= 0
+      ? savedSlice.currentPlayerIndex
+      : 0
+  );
+  const [consecutiveVerdades, setConsecutiveVerdades] = useState(() =>
+    Number.isInteger(savedSlice?.consecutiveVerdades) && savedSlice.consecutiveVerdades >= 0
+      ? savedSlice.consecutiveVerdades
+      : 0
+  );
+  const [activeCard, setActiveCard] = useState(() => savedSlice?.activeCard || null);
+  const [chickenPenaltyCard, setChickenPenaltyCard] = useState(() => savedSlice?.chickenPenaltyCard || null);
+
+  // Persistir estado y mazos de Verdad o Reto
+  useEffect(() => {
+    saveGameSessionSlice('verdad_reto', {
+      ...verdadRetoManager.serialize(),
+      currentLevel,
+      currentPlayerIndex,
+      consecutiveVerdades,
+      activeCard,
+      chickenPenaltyCard,
+    });
+  }, [currentLevel, currentPlayerIndex, consecutiveVerdades, activeCard, chickenPenaltyCard]);
 
   // Jugador activo
   const activePlayer =

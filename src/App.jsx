@@ -111,6 +111,7 @@ export default function App() {
     screen,
     lastGameScreen,
     currentPlayerIndex,
+    sessionId,
     turnId,
     selectedFreePlayType,
     currentCard,
@@ -132,6 +133,8 @@ export default function App() {
 
   const skipNextSessionSaveRef = useRef(false);
   const isFirstTableEffectRef = useRef(true);
+  const lifecycleRef = useRef(lifecycle);
+  lifecycleRef.current = lifecycle;
 
   const setScreen = useCallback((nextScreen, options = {}) => {
     dispatch({
@@ -351,21 +354,25 @@ export default function App() {
     return otherPlayers[Math.floor(Math.random() * otherPlayers.length)];
   };
 
-  // Manejo de giro de ruleta (Modo Clásico) — protegido contra callbacks tardíos
-  const handleSpinEnd = (selectedCategory) => {
-    if (screen !== 'game' || showPenaltyModal || currentCard) return;
+  // Manejo de giro de ruleta (Modo Clásico) — protegido contra callbacks tardíos y sesiones terminadas (DJ-11)
+  const handleSpinEnd = (selectedCategory, spinSessionId) => {
+    const live = lifecycleRef.current;
+    if (spinSessionId !== undefined && spinSessionId !== live.sessionId) return;
+    if (live.screen !== 'game' || live.phase !== GAME_PHASES.SPINNING || live.showPenaltyModal || live.currentCard) return;
+
     const card = deckManager.drawCard(selectedCategory.id, currentMode);
     if (card) {
       const target = detectTargetPlayer(card, activePlayer);
       dispatch({
         type: 'COMPLETE_SPIN_OPEN_CARD',
+        sessionId: live.sessionId,
         card: {
           ...card,
           targetPlayer: target,
         },
       });
     } else {
-      dispatch({ type: 'COMPLETE_SPIN_OPEN_CARD', card: null });
+      dispatch({ type: 'COMPLETE_SPIN_OPEN_CARD', sessionId: live.sessionId, card: null });
       alert(`¡Se agotaron las tarjetas de ${selectedCategory.name}!`);
     }
   };
@@ -378,6 +385,7 @@ export default function App() {
       const target = detectTargetPlayer(card, activePlayer);
       dispatch({
         type: 'OPEN_FREE_PLAY_CARD',
+        sessionId,
         gameTypeId,
         card: {
           ...card,
@@ -385,22 +393,22 @@ export default function App() {
         },
       });
     } else {
-      dispatch({ type: 'OPEN_FREE_PLAY_CARD', gameTypeId, card: null });
+      dispatch({ type: 'OPEN_FREE_PLAY_CARD', sessionId, gameTypeId, card: null });
       alert('¡Se agotaron las tarjetas de esta categoría!');
     }
   };
 
   const handleCloseCard = useCallback(() => {
-    dispatch({ type: 'RESOLVE_CARD_AND_ADVANCE', turnId, playersCount: players.length });
-  }, [turnId, players.length]);
+    dispatch({ type: 'RESOLVE_CARD_AND_ADVANCE', sessionId, turnId, playersCount: players.length });
+  }, [sessionId, turnId, players.length]);
 
   const handleTriggerPenalty = useCallback(() => {
-    dispatch({ type: 'TRIGGER_PENALTY_FROM_CARD', turnId });
-  }, [turnId]);
+    dispatch({ type: 'TRIGGER_PENALTY_FROM_CARD', sessionId, turnId });
+  }, [sessionId, turnId]);
 
   const handleClosePenalty = useCallback(() => {
-    dispatch({ type: 'RESOLVE_PENALTY_AND_ADVANCE', turnId, playersCount: players.length });
-  }, [turnId, players.length]);
+    dispatch({ type: 'RESOLVE_PENALTY_AND_ADVANCE', sessionId, turnId, playersCount: players.length });
+  }, [sessionId, turnId, players.length]);
 
   // Estilos según el modo oscuro/claro (Fondo ahumado cálido para contrastar con el logo)
   const themeContainerClass = isDarkMode
@@ -638,6 +646,7 @@ export default function App() {
                 onSpinEnd={handleSpinEnd}
                 isSpinning={isSpinning}
                 setIsSpinning={handleSetSpinning}
+                sessionId={sessionId}
               />
             </div>
 

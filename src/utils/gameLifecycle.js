@@ -91,6 +91,7 @@ export function createInitialLifecycleState({
     screen,
     lastGameScreen,
     currentPlayerIndex: Number.isInteger(currentPlayerIndex) && currentPlayerIndex >= 0 ? currentPlayerIndex : 0,
+    sessionId: 1,
     turnId: 1,
     selectedFreePlayType: selectedFreePlayType ?? null,
     currentCard: safeCurrentCard,
@@ -177,9 +178,11 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'COMPLETE_SPIN_OPEN_CARD': {
-      // Guarda estricta contra callbacks tardíos: solo acepta si sigue en 'game', sin carta ni castigo abierto
-      const validPhase = state.phase === GAME_PHASES.SPINNING || state.phase === GAME_PHASES.READY;
-      if (state.screen !== 'game' || !validPhase || state.showPenaltyModal || state.currentCard) {
+      // Guarda estricta contra callbacks tardíos o de sesiones anteriores (DJ-11)
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) {
+        return state;
+      }
+      if (state.screen !== 'game' || state.phase !== GAME_PHASES.SPINNING || state.showPenaltyModal || state.currentCard) {
         return state;
       }
       if (!action.card) {
@@ -202,6 +205,9 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'OPEN_FREE_PLAY_CARD': {
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) {
+        return state;
+      }
       if (state.screen !== 'freemode' || state.phase !== GAME_PHASES.READY || state.currentCard || state.showPenaltyModal) {
         return state;
       }
@@ -243,6 +249,7 @@ export function gameLifecycleReducer(state, action) {
 
     case 'TRIGGER_PENALTY_FROM_CARD': {
       if (state.phase !== GAME_PHASES.CARD_OPEN) return state;
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) return state;
       if (action.turnId !== undefined && action.turnId !== state.turnId) return state;
 
       return {
@@ -280,8 +287,9 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'RESOLVE_CARD_AND_ADVANCE': {
-      // Guarda contra doble toque: solo avanza si la carta sigue abierta y el turnId coincide
+      // Guarda contra doble toque o sesión terminada: solo avanza si la carta sigue abierta y coinciden sessionId y turnId
       if (state.phase !== GAME_PHASES.CARD_OPEN) return state;
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) return state;
       if (action.turnId !== undefined && action.turnId !== state.turnId) return state;
 
       const count = Number.isInteger(action.playersCount) ? action.playersCount : 0;
@@ -304,8 +312,9 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'RESOLVE_PENALTY_AND_ADVANCE': {
-      // Guarda contra doble toque: solo avanza si el castigo sigue abierto y el turnId coincide
+      // Guarda contra doble toque o sesión terminada: solo avanza si el castigo sigue abierto y coinciden sessionId y turnId
       if (state.phase !== GAME_PHASES.PENALTY_OPEN) return state;
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) return state;
       if (action.turnId !== undefined && action.turnId !== state.turnId) return state;
 
       const count = Number.isInteger(action.playersCount) ? action.playersCount : 0;
@@ -387,6 +396,7 @@ export function gameLifecycleReducer(state, action) {
           penaltyModalState: { result: null, retoDetalle: null },
           hasActiveSession: false,
         }),
+        sessionId: state.sessionId + 1,
         deckRevision: state.deckRevision + 1,
       };
     }

@@ -7,6 +7,7 @@ import MainMenu from './components/MainMenu';
 import PlayerSetup from './components/PlayerSetup';
 import SettingsModal from './components/SettingsModal';
 import SessionRecoveryModal from './components/SessionRecoveryModal';
+import EmptyDeckModal from './components/EmptyDeckModal';
 import FreePlaySelector from './components/FreePlaySelector';
 import CategoryDeckView from './components/CategoryDeckView';
 import OtherGamesScreen from './components/OtherGamesScreen';
@@ -31,6 +32,8 @@ import {
   loadSessionState,
   saveSessionState,
   clearSessionState,
+  getStorageStatus,
+  subscribeStorageStatus,
 } from './utils/sessionStorage';
 import { soundManager } from './utils/soundEffects';
 import { getAnimalAvatar } from './utils/animalAvatars';
@@ -72,6 +75,7 @@ function bootstrapInitialState() {
         hasActiveSession: true,
       }),
       sessionIssue: null,
+      tableWarning: table.tableWarning || null,
     };
   }
 
@@ -90,6 +94,7 @@ function bootstrapInitialState() {
       hasActiveSession: false,
     }),
     sessionIssue: sessionResult.status === 'incompatible' ? sessionResult.issue : null,
+    tableWarning: table.tableWarning || null,
   };
 }
 
@@ -125,6 +130,10 @@ export default function App() {
   const isSpinning = phase === GAME_PHASES.SPINNING;
 
   const [sessionIssue, setSessionIssue] = useState(initial.sessionIssue);
+  const [storageStatus, setStorageStatus] = useState(() => getStorageStatus());
+  const [dismissedStorageBanner, setDismissedStorageBanner] = useState(false);
+  const [tableWarning, setTableWarning] = useState(initial.tableWarning);
+  const [emptyDeckInfo, setEmptyDeckInfo] = useState(null);
 
   // 3. Estados efímeros de UI (NO se persisten)
   const [showRules, setShowRules] = useState(false);
@@ -135,6 +144,16 @@ export default function App() {
   const isFirstTableEffectRef = useRef(true);
   const lifecycleRef = useRef(lifecycle);
   lifecycleRef.current = lifecycle;
+
+  // Suscribirse a cambios de disponibilidad de localStorage (modo en memoria / cuota excedida)
+  useEffect(() => {
+    return subscribeStorageStatus((nextStatus) => {
+      setStorageStatus(nextStatus);
+      if (nextStatus.mode === 'memory') {
+        setDismissedStorageBanner(false);
+      }
+    });
+  }, []);
 
   const setScreen = useCallback((nextScreen, options = {}) => {
     dispatch({
@@ -373,7 +392,12 @@ export default function App() {
       });
     } else {
       dispatch({ type: 'COMPLETE_SPIN_OPEN_CARD', sessionId: live.sessionId, card: null });
-      alert(`¡Se agotaron las tarjetas de ${selectedCategory.name}!`);
+      setEmptyDeckInfo({
+        categoryId: selectedCategory.id,
+        categoryName: selectedCategory.name,
+        source: 'roulette',
+        alternatives: deckManager.getAvailableCategories(selectedCategory.id),
+      });
     }
   };
 
@@ -393,8 +417,66 @@ export default function App() {
         },
       });
     } else {
+      const typeObj = GAME_TYPES.find((g) => g.id === gameTypeId);
       dispatch({ type: 'OPEN_FREE_PLAY_CARD', sessionId, gameTypeId, card: null });
-      alert('¡Se agotaron las tarjetas de esta categoría!');
+      setEmptyDeckInfo({
+        categoryId: gameTypeId,
+        categoryName: typeObj ? typeObj.name : gameTypeId,
+        source: 'freemode',
+        alternatives: deckManager.getAvailableCategories(gameTypeId),
+      });
+    }
+  };
+
+  const handleReshuffleEmptyCategory = (categoryId, source) => {
+    const ok = deckManager.resetCategory(categoryId);
+    setEmptyDeckInfo(null);
+    if (!ok) return;
+
+    const card = source === 'roulette'
+      ? deckManager.drawCard(categoryId, currentMode)
+      : deckManager.drawSpecificCard(categoryId, currentMode);
+
+    if (card) {
+      const target = detectTargetPlayer(card, activePlayer);
+      if (source === 'roulette' && screen === 'game') {
+        dispatch({ type: 'START_SPIN' });
+        dispatch({
+          type: 'COMPLETE_SPIN_OPEN_CARD',
+          sessionId: lifecycleRef.current.sessionId,
+          card: { ...card, targetPlayer: target },
+        });
+      } else {
+        dispatch({
+          type: 'OPEN_FREE_PLAY_CARD',
+          sessionId: lifecycleRef.current.sessionId,
+          gameTypeId: categoryId,
+          card: { ...card, targetPlayer: target },
+        });
+      }
+    }
+  };
+
+  const handleSelectAlternativeCategory = (altCategoryId) => {
+    setEmptyDeckInfo(null);
+    const card = deckManager.drawSpecificCard(altCategoryId, currentMode);
+    if (!card) return;
+    const target = detectTargetPlayer(card, activePlayer);
+
+    if (screen === 'game') {
+      dispatch({ type: 'START_SPIN' });
+      dispatch({
+        type: 'COMPLETE_SPIN_OPEN_CARD',
+        sessionId: lifecycleRef.current.sessionId,
+        card: { ...card, targetPlayer: target },
+      });
+    } else {
+      dispatch({
+        type: 'OPEN_FREE_PLAY_CARD',
+        sessionId: lifecycleRef.current.sessionId,
+        gameTypeId: altCategoryId,
+        card: { ...card, targetPlayer: target },
+      });
     }
   };
 
@@ -420,6 +502,39 @@ export default function App() {
 
   return (
     <div className={`min-h-dvh ${themeContainerClass} transition-colors duration-200 relative w-full overflow-x-hidden`}>
+      {/* Aviso contextual de almacenamiento en memoria / recuperación de mesa (DJ-13) */}
+      {((storageStatus.mode === 'memory' && !dismissedStorageBanner) || tableWarning) && (
+        <div
+          role="status"
+          className="fixed top-2 inset-x-3 z-40 max-w-md md:max-w-xl mx-auto bg-amber-950/95 border border-amber-500/60 text-amber-100 px-3.5 py-2 rounded-2xl shadow-xl backdrop-blur-md flex items-center justify-between gap-2.5 text-xs animate-in fade-in duration-150"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-base shrink-0">💾</span>
+            <span className="leading-snug">
+              {storageStatus.mode === 'memory' && !dismissedStorageBanner
+                ? storageStatus.reason === 'quota_exceeded'
+                  ? 'Almacenamiento lleno: jugando en memoria (el progreso no se guardará al cerrar).'
+                  : 'Almacenamiento bloqueado: jugando en memoria (el progreso no se guardará al cerrar).'
+                : tableWarning}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (storageStatus.mode === 'memory' && !dismissedStorageBanner) {
+                setDismissedStorageBanner(true);
+              } else {
+                setTableWarning(null);
+              }
+            }}
+            className="shrink-0 px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 font-bold transition cursor-pointer"
+            aria-label="Cerrar aviso"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* 1. Pantalla de Configuración de Jugadores */}
       {screen === 'players' && (
         <PlayerSetup
@@ -814,6 +929,18 @@ export default function App() {
         playersCount={players.length}
         onRecoverCompatible={handleRecoverCompatible}
         onResetSession={handleResetSession}
+      />
+
+      {/* Modal Recuperable de Mazo Vacío (DJ-13) */}
+      <EmptyDeckModal
+        info={emptyDeckInfo}
+        onReshuffle={handleReshuffleEmptyCategory}
+        onSelectAlternative={handleSelectAlternativeCategory}
+        onGoToMenu={() => {
+          setEmptyDeckInfo(null);
+          setScreen('menu');
+        }}
+        onClose={() => setEmptyDeckInfo(null)}
       />
 
       {/* Modal de Reglas de la Casa */}

@@ -227,10 +227,13 @@ export class TriviaBombaManager {
    */
   submitAnswer(selectedKey) {
     if (this.status !== 'running') {
-      throw new Error('La ronda no está activa.');
+      return { type: 'ignored', isCorrect: false, pot: this.pot };
     }
     if (!this.currentQuestion) {
-      throw new Error('No hay pregunta activa.');
+      this.drawNextQuestion();
+      if (!this.currentQuestion) {
+        return { type: 'empty_deck', isCorrect: false, pot: this.pot };
+      }
     }
 
     const q = this.currentQuestion;

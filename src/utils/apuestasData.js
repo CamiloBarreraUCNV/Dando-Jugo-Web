@@ -221,13 +221,15 @@ export class ApuestasGameManager {
       throw new Error(`Opción no válida: ${option}`);
     }
 
-    // Si el mazo se agota, rebarajamos los descartes
+    // Si el mazo se agota, rebarajamos los descartes; si ambos estuvieran vacíos, reconstruimos desde catálogo base
     if (this.deck.length === 0) {
-      if (this.discardPile.length === 0) {
-        throw new Error('No hay cartas para continuar.');
+      if (this.discardPile.length > 0) {
+        this.deck = shuffleDeck(this.discardPile);
+        this.discardPile = [];
+      } else {
+        const fresh = createDeck().filter((c) => !this.currentCard || c.id !== this.currentCard.id);
+        this.deck = shuffleDeck(fresh);
       }
-      this.deck = shuffleDeck(this.discardPile);
-      this.discardPile = [];
     }
 
     const oddsBefore = this.getOdds();

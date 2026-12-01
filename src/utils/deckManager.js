@@ -496,6 +496,67 @@ class DeckManager {
   getRandomPenitencia(modeId = 'caja', targetPlayerName = 'otro jugador') {
     return this.getRandomReto(modeId, targetPlayerName);
   }
+
+  /**
+   * Rebaraja una categoría o sub-mazo específico desde el catálogo base.
+   * Retorna true si se restauraron cartas disponibles.
+   */
+  resetCategory(categoryOrTypeId) {
+    if (!categoryOrTypeId || typeof categoryOrTypeId !== 'string') return false;
+    const key = categoryOrTypeId.toLowerCase();
+
+    if (key === 'random') {
+      this.reset();
+      return this.getAvailableCategories().length > 0;
+    }
+
+    const mainSources = this._getMainSources();
+    if (mainSources[key]) {
+      this.decks[key] = shuffle(Array.isArray(mainSources[key]) ? mainSources[key] : []);
+      this.discards[key] = [];
+      return this.decks[key].length > 0;
+    }
+
+    const subSources = this._getSubSources();
+    if (subSources[key]) {
+      this.subDecks[key] = shuffle(Array.isArray(subSources[key]) ? subSources[key] : []);
+      this.subDiscards[key] = [];
+      return this.subDecks[key].length > 0;
+    }
+
+    return false;
+  }
+
+  /**
+   * Lista las categorías/tipos que tienen al menos 1 carta disponible (en mazo o descartes).
+   */
+  getAvailableCategories(excludeKey = null) {
+    const exclude = excludeKey ? excludeKey.toLowerCase() : null;
+    const available = [];
+
+    for (const type of GAME_TYPES) {
+      if (type.id === 'random' || type.id === exclude) continue;
+      const key = type.id.toLowerCase();
+      let count = 0;
+
+      if (this.decks[key]) {
+        count = (this.decks[key]?.length || 0) + (this.discards[key]?.length || 0);
+      } else if (this.subDecks[key]) {
+        count = (this.subDecks[key]?.length || 0) + (this.subDiscards[key]?.length || 0);
+      }
+
+      if (count > 0) {
+        available.push({
+          id: type.id,
+          name: type.name,
+          icon: type.icon,
+          count,
+        });
+      }
+    }
+
+    return available;
+  }
 }
 
 export const deckManager = new DeckManager();

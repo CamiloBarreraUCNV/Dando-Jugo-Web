@@ -57,36 +57,121 @@ export const DEFAULT_PREFERENCES = {
   keepScreenOn: true,
 };
 
-// --- Helpers seguros de localStorage ---
+// --- Respaldo en memoria y diagnóstico de localStorage (DJ-13) ---
 
-function safeGetItem(key) {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    return window.localStorage.getItem(key);
-  } catch (err) {
-    console.warn(`[sessionStorage] No se pudo leer "${key}":`, err);
-    return null;
+const PROBE_KEY = '__dando_jugo_storage_probe__';
+const memoryStore = new Map();
+const storageListeners = new Set();
+
+let currentStorageStatus = {
+  mode: 'localStorage', // 'localStorage' | 'memory'
+  reason: null, // null | 'blocked' | 'quota_exceeded'
+};
+
+function isQuotaError(err) {
+  if (!err) return false;
+  return (
+    err.name === 'QuotaExceededError' ||
+    err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    err.code === 22 ||
+    err.code === 1014
+  );
+}
+
+function updateStorageStatus(mode, reason = null) {
+  if (currentStorageStatus.mode === mode && currentStorageStatus.reason === reason) return;
+  currentStorageStatus = { mode, reason };
+  for (const listener of storageListeners) {
+    try {
+      listener(currentStorageStatus);
+    } catch {
+      // Ignorar errores en listeners de UI
+    }
   }
 }
 
-function safeSetItem(key, value) {
+export function getStorageStatus() {
+  return { ...currentStorageStatus };
+}
+
+export function subscribeStorageStatus(listener) {
+  if (typeof listener !== 'function') return () => {};
+  storageListeners.add(listener);
+  return () => {
+    storageListeners.delete(listener);
+  };
+}
+
+/**
+ * Comprueba si localStorage está disponible para lectura y escritura.
+ * Si está bloqueado o sin cuota, activa el modo en memoria con motivo explícito.
+ */
+export function probeStorageStatus() {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return false;
-    window.localStorage.setItem(key, value);
+    if (typeof window === 'undefined' || !window.localStorage) {
+      updateStorageStatus('memory', 'blocked');
+      return getStorageStatus();
+    }
+    window.localStorage.setItem(PROBE_KEY, '1');
+    window.localStorage.removeItem(PROBE_KEY);
+    updateStorageStatus('localStorage', null);
+    return getStorageStatus();
+  } catch (err) {
+    const reason = isQuotaError(err) ? 'quota_exceeded' : 'blocked';
+    updateStorageStatus('memory', reason);
+    return getStorageStatus();
+  }
+}
+
+export function resetMemoryStoreForTests() {
+  memoryStore.clear();
+  currentStorageStatus = { mode: 'localStorage', reason: null };
+}
+
+function safeGetItem(key) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const val = window.localStorage.getItem(key);
+      if (val !== null) return val;
+    } else {
+      updateStorageStatus('memory', 'blocked');
+    }
+  } catch (err) {
+    console.warn(`[sessionStorage] No se pudo leer "${key}", usando memoria:`, err);
+    updateStorageStatus('memory', isQuotaError(err) ? 'quota_exceeded' : 'blocked');
+  }
+  return memoryStore.has(key) ? memoryStore.get(key) : null;
+}
+
+function safeSetItem(key, value) {
+  const serialized = String(value);
+  memoryStore.set(key, serialized);
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      updateStorageStatus('memory', 'blocked');
+      return false;
+    }
+    window.localStorage.setItem(key, serialized);
     return true;
   } catch (err) {
-    console.warn(`[sessionStorage] No se pudo guardar "${key}":`, err);
+    console.warn(`[sessionStorage] No se pudo guardar "${key}", continuando en memoria:`, err);
+    updateStorageStatus('memory', isQuotaError(err) ? 'quota_exceeded' : 'blocked');
     return false;
   }
 }
 
 function safeRemoveItem(key) {
+  memoryStore.delete(key);
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return false;
+    if (typeof window === 'undefined' || !window.localStorage) {
+      updateStorageStatus('memory', 'blocked');
+      return false;
+    }
     window.localStorage.removeItem(key);
     return true;
   } catch (err) {
-    console.warn(`[sessionStorage] No se pudo eliminar "${key}":`, err);
+    console.warn(`[sessionStorage] No se pudo eliminar "${key}" de localStorage:`, err);
+    updateStorageStatus('memory', isQuotaError(err) ? 'quota_exceeded' : 'blocked');
     return false;
   }
 }
@@ -162,6 +247,7 @@ function readLegacyTableState() {
  * Si no existe `dando_jugo_table_v1`, migra automáticamente desde las claves legacy.
  */
 export function loadTableState() {
+  probeStorageStatus();
   const raw = safeGetItem(TABLE_STORAGE_KEY);
 
   if (raw === null) {
@@ -179,30 +265,35 @@ export function loadTableState() {
       players: state.players,
       preferences: state.preferences,
       migratedFromLegacy: legacy.hasAnyLegacy,
+      tableWarning: null,
     };
   }
 
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const players = sanitizePlayers(parsed.players);
       const preferences = sanitizePreferences(parsed.preferences || {});
       return {
         players,
         preferences,
         migratedFromLegacy: false,
+        tableWarning: null,
       };
     }
   } catch (err) {
     console.warn('[sessionStorage] Error leyendo tabla v1, recurriendo a respaldo legacy:', err);
   }
 
-  // Fallback seguro a claves legacy si tabla v1 estuviera dañada
+  // Fallback seguro a claves legacy si tabla v1 estuviera dañada (con aviso explicativo)
   const legacy = readLegacyTableState();
   return {
     players: legacy.players,
     preferences: legacy.preferences,
     migratedFromLegacy: false,
+    tableWarning: legacy.hasAnyLegacy
+      ? 'Se detectaron datos dañados en la mesa guardada; se recuperaron tus jugadores y preferencias desde el respaldo anterior.'
+      : 'Se detectaron datos dañados en la mesa guardada; se inició con valores limpios para que puedas jugar sin errores.',
   };
 }
 

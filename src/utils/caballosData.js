@@ -273,13 +273,16 @@ export class CaballosRaceManager {
       return { phase: this.phase, isFinished: this.phase === 'finished' };
     }
 
-    // Si el mazo se agota (muy raro), se rebaraja el descarte
+    // Si el mazo se agota, se rebaraja el descarte; si ambos estuvieran vacíos, reconstruimos cartas de carrera sin los Ases ni vallas
     if (this.raceDeck.length === 0) {
-      if (this.discardPile.length === 0) {
-        throw new Error('No hay cartas disponibles para continuar la carrera.');
+      if (this.discardPile.length > 0) {
+        this.raceDeck = shuffleDeck(this.discardPile);
+        this.discardPile = [];
+      } else {
+        const hurdleIds = new Set((this.hurdles || []).map((h) => h.card?.id));
+        const rebuilt = createDeck().filter((c) => c.value !== 'A' && !hurdleIds.has(c.id));
+        this.raceDeck = shuffleDeck(rebuilt);
       }
-      this.raceDeck = shuffleDeck(this.discardPile);
-      this.discardPile = [];
     }
 
     // 1. Extraer carta

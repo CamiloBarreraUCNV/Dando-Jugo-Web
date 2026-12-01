@@ -500,22 +500,30 @@ export default function TriviaBombaGame({
               ? 'bg-gradient-to-b from-[#0c2417] via-[#081810] to-[#040c08] border-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.35)]'
               : 'bg-[#120e10] border-red-500/30 shadow-red-950/20'
           }`}>
-            {/* Cabecera de la Tarjeta de Pregunta */}
-            <div className="w-full flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border flex items-center gap-1 ${categoryStyle.badge}`}>
-                <span>{categoryStyle.icon}</span>
-                <span>{currentQ.categoria || 'Trivia'}</span>
-              </span>
-
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-stone-400 bg-black/40 px-2 py-0.5 rounded-md border border-white/10">
-                  Dificultad {currentQ.dificultad || 5}/10
+            {/* Cabecera de la Tarjeta de Pregunta (oculta mientras está en pausa para evitar ventajas) */}
+            {!isPausedByReload && !awaitingHandoff ? (
+              <div className="w-full flex items-center justify-between gap-2 border-b border-white/10 pb-1.5">
+                <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full border flex items-center gap-1 ${categoryStyle.badge}`}>
+                  <span>{categoryStyle.icon}</span>
+                  <span>{currentQ.categoria || 'Trivia'}</span>
                 </span>
-                <span className="text-[10px] font-black text-amber-400">
-                  #{currentQ.id}
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-stone-400 bg-black/40 px-2 py-0.5 rounded-md border border-white/10">
+                    Dificultad {currentQ.dificultad || 5}/10
+                  </span>
+                  <span className="text-[10px] font-black text-amber-400">
+                    #{currentQ.id}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="w-full flex items-center justify-center border-b border-white/10 pb-1.5">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  🔒 Pregunta oculta hasta reanudar
                 </span>
               </div>
-            </div>
+            )}
 
             {/* Bomba animada con mecha que se quema según el tiempo restante */}
             <BombVisual
@@ -526,101 +534,103 @@ export default function TriviaBombaGame({
               isPaused={isPausedByReload || awaitingHandoff}
             />
 
-            {/* Texto de la Pregunta */}
-            <div className="my-2 text-center px-1">
-              <h3 className="font-display font-black text-sm sm:text-base md:text-lg text-white leading-snug drop-shadow-sm">
-                {currentQ.pregunta}
-              </h3>
-            </div>
-
-            {/* Banner de Feedback (Acierto o Fallo sin spoiler) */}
-            {feedback && (
-              <div className={`w-full p-2 rounded-xl text-center text-xs font-bold border transition animate-in fade-in duration-150 my-1 ${
-                feedback.type === 'correct'
-                  ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
-                  : 'bg-rose-950/90 border-[#DC143C] text-rose-200 animate-shake'
-              }`}>
-                {feedback.type === 'correct' ? (
-                  <div className="flex flex-col items-center">
-                    <span className="text-emerald-300 font-black text-xs sm:text-sm">
-                      🎉 ¡CORRECTO! (+1 Sorbo al Pozo)
-                    </span>
-                    <span className="text-white text-xs font-black mt-0.5 animate-pulse">
-                      👉 ¡PÁSALE EL TELÉFONO RÁPIDO A {feedback.toPlayer?.name}!
-                    </span>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center gap-1.5 text-rose-300 font-bold">
-                    <span>❌</span>
-                    <span>¡Respuesta incorrecta! Responde la siguiente de inmediato:</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Banner de Pausa al Recargar o Reanudar desde Menú (sin revelar segundos restantes) */}
-            {isPausedByReload && (
-              <div className="w-full p-3 rounded-xl bg-amber-950/90 border-2 border-amber-400/80 text-center my-1.5 flex flex-col items-center gap-2 shadow-lg">
-                <div className="text-xs sm:text-sm font-black text-amber-300">
+            {/* Estado Pausado: solo muestra "Reanudar Mecha" sin revelar la pregunta ni alternativas */}
+            {isPausedByReload ? (
+              <div className="w-full p-4 rounded-2xl bg-amber-950/80 border-2 border-amber-400/70 text-center my-2 flex flex-col items-center gap-3 shadow-lg">
+                <div className="text-sm sm:text-base font-display font-black text-amber-300">
                   ⏸ Mecha pausada
                 </div>
-                <p className="text-[11px] text-stone-200 leading-snug max-w-xs">
-                  Tu pozo, el turno y el tiempo secreto siguen intactos. Reanuda cuando estén listos para seguir pasando el teléfono.
+                <p className="text-xs text-stone-200 leading-snug max-w-xs">
+                  La pregunta permanecerá oculta hasta que reanudes la mecha para evitar ventajas.
                 </p>
-                <div className="w-full flex items-center gap-2 mt-0.5">
+                <div className="w-full flex items-center gap-2 mt-1">
                   <button
                     type="button"
                     onClick={handleResumeRound}
-                    className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-500 hover:brightness-110 active:scale-95 text-stone-950 font-black text-xs uppercase tracking-wider shadow cursor-pointer"
+                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-500 hover:brightness-110 active:scale-95 text-stone-950 font-display font-black text-xs sm:text-sm uppercase tracking-wider shadow cursor-pointer"
                   >
                     ▶ Reanudar Mecha
                   </button>
                   <button
                     type="button"
                     onClick={handleResetGame}
-                    className="py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700 font-bold text-xs cursor-pointer"
+                    className="py-3 px-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700 font-bold text-xs cursor-pointer"
                   >
                     ↺ Reiniciar
                   </button>
                 </div>
               </div>
-            )}
+            ) : !awaitingHandoff ? (
+              <>
+                {/* Texto de la Pregunta */}
+                <div className="my-2 text-center px-1">
+                  <h3 className="font-display font-black text-sm sm:text-base md:text-lg text-white leading-snug drop-shadow-sm">
+                    {currentQ.pregunta}
+                  </h3>
+                </div>
 
-            {/* 4 Alternativas de Respuesta (A, B, C, D) */}
-            <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 mt-1">
-              {['A', 'B', 'C', 'D'].map((key) => {
-                const optionText = currentQ.opciones?.[key] || '';
-                const isSelected = selectedKey === key;
+                {/* Banner de Feedback (Acierto o Fallo sin spoiler) */}
+                {feedback && (
+                  <div className={`w-full p-2 rounded-xl text-center text-xs font-bold border transition animate-in fade-in duration-150 my-1 ${
+                    feedback.type === 'correct'
+                      ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
+                      : 'bg-rose-950/90 border-[#DC143C] text-rose-200 animate-shake'
+                  }`}>
+                    {feedback.type === 'correct' ? (
+                      <div className="flex flex-col items-center">
+                        <span className="text-emerald-300 font-black text-xs sm:text-sm">
+                          🎉 ¡CORRECTO! (+1 Sorbo al Pozo)
+                        </span>
+                        <span className="text-white text-xs font-black mt-0.5 animate-pulse">
+                          👉 ¡PÁSALE EL TELÉFONO RÁPIDO A {feedback.toPlayer?.name}!
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-center gap-1.5 text-rose-300 font-bold">
+                        <span>❌</span>
+                        <span>¡Respuesta incorrecta! Responde la siguiente de inmediato:</span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                return (
-                  <button
-                    key={key}
-                    onClick={() => handleSelectOption(key)}
-                    disabled={isAnswering || isPausedByReload || awaitingHandoff}
-                    className={`p-2 sm:p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
-                      isSelected && isWrongFeedback
-                        ? 'bg-red-950/90 border-[#DC143C] text-red-200'
-                        : isSelected && isCorrectFeedback
-                        ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
-                        : 'bg-black/50 border-stone-800 hover:border-amber-400/70 hover:brightness-110 active:scale-95 text-stone-200'
-                    }`}
-                  >
-                    <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
-                      isSelected && isWrongFeedback
-                        ? 'bg-red-600 text-white'
-                        : isSelected && isCorrectFeedback
-                        ? 'bg-emerald-500 text-stone-950'
-                        : 'bg-stone-800 text-amber-400 border border-stone-700'
-                    }`}>
-                      {key}
-                    </span>
-                    <span className="text-xs font-semibold leading-tight flex-1">
-                      {optionText}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                {/* 4 Alternativas de Respuesta (A, B, C, D) */}
+                <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 mt-1">
+                  {['A', 'B', 'C', 'D'].map((key) => {
+                    const optionText = currentQ.opciones?.[key] || '';
+                    const isSelected = selectedKey === key;
+
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => handleSelectOption(key)}
+                        disabled={isAnswering || isPausedByReload || awaitingHandoff}
+                        className={`p-2 sm:p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+                          isSelected && isWrongFeedback
+                            ? 'bg-red-950/90 border-[#DC143C] text-red-200'
+                            : isSelected && isCorrectFeedback
+                            ? 'bg-emerald-950/90 border-emerald-500 text-emerald-200'
+                            : 'bg-black/50 border-stone-800 hover:border-amber-400/70 hover:brightness-110 active:scale-95 text-stone-200'
+                        }`}
+                      >
+                        <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
+                          isSelected && isWrongFeedback
+                            ? 'bg-red-600 text-white'
+                            : isSelected && isCorrectFeedback
+                            ? 'bg-emerald-500 text-stone-950'
+                            : 'bg-stone-800 text-amber-400 border border-stone-700'
+                        }`}>
+                          {key}
+                        </span>
+                        <span className="text-xs font-semibold leading-tight flex-1">
+                          {optionText}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : null}
           </div>
         )}
 

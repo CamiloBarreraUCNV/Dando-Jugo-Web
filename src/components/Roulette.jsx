@@ -14,17 +14,32 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
   const stripRef = useRef(null);
   const cell0Ref = useRef(null);
   const cell1Ref = useRef(null);
+  const isMountedRef = useRef(true);
+  const spinRunIdRef = useRef(0);
+  const spinInFlightRef = useRef(false);
+  const endTimerRef = useRef(null);
 
   const [position, setPosition] = useState(0);
   const [resultText, setResultText] = useState('');
   const [isStopped, setIsStopped] = useState(false);
 
-  // Inicializar celda 0
+  // Inicializar celda 0 y limpiar cualquier giro/timer pendiente al desmontar
   useEffect(() => {
+    isMountedRef.current = true;
     if (cell0Ref.current) {
       paintCell(cell0Ref.current, CATEGORIES[0]);
     }
-  }, []);
+    return () => {
+      isMountedRef.current = false;
+      spinRunIdRef.current += 1;
+      spinInFlightRef.current = false;
+      if (endTimerRef.current) {
+        clearTimeout(endTimerRef.current);
+        endTimerRef.current = null;
+      }
+      setIsSpinning(false);
+    };
+  }, [setIsSpinning]);
 
   const paintCell = (cell, cat) => {
     if (!cell || !cat) return;
@@ -37,7 +52,10 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const handleSpin = async () => {
-    if (isSpinning) return;
+    if (isSpinning || spinInFlightRef.current) return;
+    spinInFlightRef.current = true;
+    const runId = ++spinRunIdRef.current;
+
     setIsSpinning(true);
     setIsStopped(false);
     setResultText('');
@@ -48,9 +66,12 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
     const cell1 = cell1Ref.current;
 
     if (!frame || !strip || !cell0 || !cell1) {
+      spinInFlightRef.current = false;
       setIsSpinning(false);
       return;
     }
+
+    const isStale = () => !isMountedRef.current || spinRunIdRef.current !== runId;
 
     try {
       soundManager.init();
@@ -62,6 +83,8 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
       let currentPos = position;
 
       for (let step = 0; step < totalSteps; step++) {
+        if (isStale()) return;
+
         const isLast = step === totalSteps - 1;
         const nextIndex = isLast ? targetIndex : (currentPos + 1 + Math.floor(Math.random() * 2)) % CATEGORIES.length;
         const nextCat = CATEGORIES[nextIndex];
@@ -75,6 +98,7 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
         strip.style.transform = 'translateY(-50%)';
 
         await wait(90);
+        if (isStale()) return;
 
         paintCell(cell0, nextCat);
         strip.style.transition = 'none';
@@ -87,7 +111,10 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
         // Desaceleración progresiva al final del giro
         const extraDelay = Math.floor((step / totalSteps) * 22);
         await wait(14 + extraDelay);
+        if (isStale()) return;
       }
+
+      if (isStale()) return;
 
       setPosition(targetIndex);
       setIsStopped(true);
@@ -97,15 +124,22 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning }) {
       setResultText(targetCategory.name);
 
       // Esperar brevemente para que los jugadores vean el resultado y lanzar la carta
-      setTimeout(() => {
-        setIsSpinning(false);
+      endTimerRef.current = setTimeout(() => {
+        endTimerRef.current = null;
+        if (isStale()) return;
+        spinInFlightRef.current = false;
         if (onSpinEnd) {
           onSpinEnd(targetCategory);
+        } else {
+          setIsSpinning(false);
         }
       }, 650);
     } catch (err) {
       console.error('Error durante el giro:', err);
-      setIsSpinning(false);
+      if (!isStale()) {
+        spinInFlightRef.current = false;
+        setIsSpinning(false);
+      }
     }
   };
 

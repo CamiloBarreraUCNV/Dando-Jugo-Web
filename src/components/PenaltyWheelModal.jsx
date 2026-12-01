@@ -88,6 +88,10 @@ export default function PenaltyWheelModal({
   const stripRef = useRef(null);
   const cell0Ref = useRef(null);
   const cell1Ref = useRef(null);
+  const isOpenRef = useRef(isOpen);
+  const spinRunIdRef = useRef(0);
+  const spinInFlightRef = useRef(false);
+  const resolvedRef = useRef(false);
 
   const [isSpinning, setIsSpinning] = useState(false);
   const [result, setResult] = useState(initialResult);
@@ -97,8 +101,18 @@ export default function PenaltyWheelModal({
   const activeModeObj = GAME_MODES.find((m) => m.id === currentMode) || GAME_MODES[1];
   const slices = PENALTY_CONFIGS[currentMode] || PENALTY_CONFIGS.caja;
 
+  const handleConfirmClose = () => {
+    if (isSpinning || spinInFlightRef.current || resolvedRef.current) return;
+    resolvedRef.current = true;
+    onClose();
+  };
+
   useEffect(() => {
-    // Al abrir o cerrar: nunca retomar un giro interrumpido; si había resultado finalizado, restaurarlo
+    isOpenRef.current = isOpen;
+    // Cancelar cualquier giro asíncrono anterior al abrir, cerrar o cambiar modo
+    spinRunIdRef.current += 1;
+    spinInFlightRef.current = false;
+    resolvedRef.current = false;
     setIsSpinning(false);
 
     if (stripRef.current) {
@@ -144,10 +158,14 @@ export default function PenaltyWheelModal({
     }
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isSpinning) onClose();
+      if (e.key === 'Escape' && !spinInFlightRef.current) handleConfirmClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      spinRunIdRef.current += 1;
+      spinInFlightRef.current = false;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen, slices, initialResult, initialRetoDetalle]);
 
   const paintCell = (cell, item) => {
@@ -166,7 +184,10 @@ export default function PenaltyWheelModal({
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const spinPenalty = async () => {
-    if (isSpinning) return;
+    if (isSpinning || spinInFlightRef.current || !isOpenRef.current) return;
+    spinInFlightRef.current = true;
+    const runId = ++spinRunIdRef.current;
+
     setIsSpinning(true);
     setIsStopped(false);
     setResult(null);
@@ -178,9 +199,12 @@ export default function PenaltyWheelModal({
     const cell1 = cell1Ref.current;
 
     if (!frame || !strip || !cell0 || !cell1) {
+      spinInFlightRef.current = false;
       setIsSpinning(false);
       return;
     }
+
+    const isStale = () => !isOpenRef.current || spinRunIdRef.current !== runId;
 
     try {
       soundManager.init();
@@ -205,6 +229,8 @@ export default function PenaltyWheelModal({
       let currentPos = 0;
 
       for (let step = 0; step < totalSteps; step++) {
+        if (isStale()) return;
+
         const isLast = step === totalSteps - 1;
         const nextIndex = isLast ? targetIndex : (currentPos + 1 + Math.floor(Math.random() * 2)) % slices.length;
         const nextSlice = slices[nextIndex];
@@ -217,6 +243,7 @@ export default function PenaltyWheelModal({
         strip.style.transform = 'translateY(-50%)';
 
         await wait(90);
+        if (isStale()) return;
 
         paintCell(cell0, nextSlice);
         strip.style.transition = 'none';
@@ -227,7 +254,10 @@ export default function PenaltyWheelModal({
 
         const extraDelay = Math.floor((step / totalSteps) * 20);
         await wait(12 + extraDelay);
+        if (isStale()) return;
       }
+
+      if (isStale()) return;
 
       setIsStopped(true);
       frame.classList.add('stopped');
@@ -259,7 +289,7 @@ export default function PenaltyWheelModal({
         }
       }
 
-      if (onPenaltyStateChange) {
+      if (onPenaltyStateChange && !isStale()) {
         onPenaltyStateChange({
           result: targetSlice,
           retoDetalle: finalReto,
@@ -268,7 +298,10 @@ export default function PenaltyWheelModal({
     } catch (err) {
       console.error('Error durante el giro de castigo:', err);
     } finally {
-      setIsSpinning(false);
+      if (spinRunIdRef.current === runId) {
+        spinInFlightRef.current = false;
+        setIsSpinning(false);
+      }
     }
   };
 
@@ -438,7 +471,7 @@ export default function PenaltyWheelModal({
             </button>
           ) : (
             <button
-              onClick={onClose}
+              onClick={handleConfirmClose}
               className="w-full py-3.5 px-6 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:brightness-110 active:scale-98 text-stone-950 rounded-2xl font-black text-sm sm:text-base uppercase tracking-wider shadow-lg transition-all cursor-pointer"
             >
               ✅ Turno Terminado (Continuar)

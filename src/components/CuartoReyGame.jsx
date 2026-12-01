@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CuartoReyDeckManager, CARD_RULES } from '../utils/cuartoReyDeck';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
@@ -554,9 +554,12 @@ export default function CuartoReyGame({
       : null;
   const avatar = getAnimalAvatar(activePlayer.animal);
 
-  // Extraer carta y activar animación 3D de volteo
+  const actionLockRef = useRef(false);
+
+  // Extraer carta y activar animación 3D de volteo (protegido contra doble toque)
   const handleDrawCard = () => {
-    if (isDrawing || stats.isGameOver) return;
+    if (isDrawing || actionLockRef.current || stats.isGameOver || revealedCard) return;
+    actionLockRef.current = true;
     setIsDrawing(true);
     soundManager.playCardFlip();
 
@@ -569,12 +572,15 @@ export default function CuartoReyGame({
       setStats(deckManager.getStats());
     }
     setIsDrawing(false);
+    actionLockRef.current = false;
   };
 
-  // Cerrar la carta revelada y avanzar el turno o activar clímax del 4.º Rey
+  // Cerrar la carta revelada y avanzar el turno o activar clímax del 4.º Rey (protegido contra doble toque)
   const handleCloseCard = () => {
+    if (!revealedCard || actionLockRef.current) return;
+    actionLockRef.current = true;
     soundManager.playTick(600);
-    const wasFourth = revealedCard?.isFourthKing;
+    const wasFourth = revealedCard.isFourthKing;
     setRevealedCard(null);
 
     if (wasFourth) {
@@ -582,6 +588,7 @@ export default function CuartoReyGame({
     } else if (players.length > 0) {
       setCurrentPlayerIndex((prev) => (prev + 1) % players.length);
     }
+    actionLockRef.current = false;
   };
 
   // Reiniciar partida completa

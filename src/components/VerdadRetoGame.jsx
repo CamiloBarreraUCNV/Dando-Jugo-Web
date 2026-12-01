@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { verdadRetoManager, INTENSITY_LEVELS } from '../utils/verdadRetoData';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
@@ -282,8 +282,12 @@ export default function VerdadRetoGame({
   const activeLevelObj =
     INTENSITY_LEVELS.find((lvl) => lvl.id === currentLevel) || INTENSITY_LEVELS[0];
 
+  const resolvedCardIdRef = useRef(null);
+
   // Selección de Verdad, Reto o Azar
   const handleSelectOption = (tipo) => {
+    if (activeCard || chickenPenaltyCard) return;
+
     // Control de racha anti-arrugue (máximo 2 verdades seguidas)
     if (tipo === 'verdad' && consecutiveVerdades >= 2) {
       alert(
@@ -293,6 +297,7 @@ export default function VerdadRetoGame({
     }
 
     const card = verdadRetoManager.drawCard(tipo, currentLevel, activePlayer, players);
+    resolvedCardIdRef.current = null;
     setActiveCard(card);
 
     if (tipo === 'verdad' || card.tipo === 'verdad') {
@@ -302,8 +307,10 @@ export default function VerdadRetoGame({
     }
   };
 
-  // 1. Caso Cumplido (Paso 4): Fanfarria y pase de turno con honor
+  // 1. Caso Cumplido (Paso 4): Fanfarria y pase de turno con honor (protegido contra doble toque)
   const handleFulfilled = () => {
+    if (!activeCard || resolvedCardIdRef.current === activeCard.id) return;
+    resolvedCardIdRef.current = activeCard.id;
     soundManager.playSuccess();
     setActiveCard(null);
     if (players.length > 0) {
@@ -313,13 +320,16 @@ export default function VerdadRetoGame({
 
   // 2. Caso Arrugó (Paso 4): Sonido de gallina y activación del cobro de castigo
   const handleChickened = () => {
+    if (!activeCard || resolvedCardIdRef.current === activeCard.id) return;
     soundManager.playChickenPenalty();
     setChickenPenaltyCard(activeCard);
     setActiveCard(null);
   };
 
-  // 3. Castigo pagado
+  // 3. Castigo pagado (protegido contra doble toque)
   const handlePenaltyPaid = () => {
+    if (!chickenPenaltyCard || resolvedCardIdRef.current === chickenPenaltyCard.id) return;
+    resolvedCardIdRef.current = chickenPenaltyCard.id;
     soundManager.playTick(600);
     setChickenPenaltyCard(null);
     if (players.length > 0) {

@@ -89,11 +89,13 @@ export default function CardModal({
   const [pausedByReload, setPausedByReload] = useState(() => Boolean(savedTimer?.pausedByReload));
 
   const cardIdentityRef = React.useRef(card);
+  const resolvedRef = React.useRef(false);
 
   // Reiniciar estado solo cuando cambia a una tarjeta distinta (preservando hidratación inicial)
   useEffect(() => {
     if (cardIdentityRef.current === card) return;
     cardIdentityRef.current = card;
+    resolvedRef.current = false;
 
     const time = detectCardTimeSeconds(card);
     const secs = time || 30;
@@ -147,6 +149,13 @@ export default function CardModal({
     onModalStateChange,
   ]);
 
+  const handleSafeClose = () => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
+    setIsTimerRunning(false);
+    onClose();
+  };
+
   // Soporte de tecla Escape para cerrar o pausar el modal
   useEffect(() => {
     if (!card) return;
@@ -155,7 +164,7 @@ export default function CardModal({
         if (isTimerRunning) {
           setIsTimerRunning(false);
         } else {
-          onClose();
+          handleSafeClose();
         }
       }
     };
@@ -214,6 +223,8 @@ export default function CardModal({
   };
 
   const handleComplete = () => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
     setIsTimerRunning(false);
     soundManager.playSuccess();
     confetti({
@@ -226,6 +237,8 @@ export default function CardModal({
   };
 
   const handleRefuse = () => {
+    if (resolvedRef.current) return;
+    resolvedRef.current = true;
     setIsTimerRunning(false);
     soundManager.playTick(500);
     onTriggerPenalty();
@@ -650,7 +663,7 @@ export default function CardModal({
         {/* Botones de acción inferiores */}
         <div className="mt-6 pt-4 border-t border-slate-800 flex flex-col sm:flex-row gap-2.5">
           <button
-            onClick={triviaStatus === 'wrong' ? onClose : handleComplete}
+            onClick={triviaStatus === 'wrong' ? handleSafeClose : handleComplete}
             className={`w-full py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg shadow-lg uppercase tracking-wider transition-all active:scale-98 flex-1 ${
               triviaStatus === 'wrong'
                 ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20'

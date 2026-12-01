@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ApuestasGameManager,
 } from '../utils/apuestasData';
@@ -142,17 +142,42 @@ export default function JuegoApuestasGame({
     setLastResult(snap.lastResult);
   };
 
+  const flipTimerRef = useRef(null);
+  const tensionTimerRef = useRef(null);
+  const actionLockRef = useRef(false);
+
+  const clearPendingTimers = () => {
+    if (flipTimerRef.current) {
+      clearTimeout(flipTimerRef.current);
+      flipTimerRef.current = null;
+    }
+    if (tensionTimerRef.current) {
+      clearTimeout(tensionTimerRef.current);
+      tensionTimerRef.current = null;
+    }
+    actionLockRef.current = false;
+  };
+
+  useEffect(() => {
+    return () => {
+      clearPendingTimers();
+    };
+  }, []);
+
   // Ejecutar apuesta: 'mayor' | 'menor' | 'mismo'
   const handleBet = (option) => {
-    if (isFlipping) return;
+    if (isFlipping || actionLockRef.current) return;
 
+    actionLockRef.current = true;
     soundManager.playCardFlip();
     setIsFlipping(true);
 
-    setTimeout(() => {
+    flipTimerRef.current = setTimeout(() => {
+      flipTimerRef.current = null;
       const result = manager.placeBet(option);
       syncState();
       setIsFlipping(false);
+      actionLockRef.current = false;
 
       if (result.isCorrect) {
         if (result.option === 'mismo') {
@@ -162,7 +187,10 @@ export default function JuegoApuestasGame({
           soundManager.playCasinoChips();
           // Si el pozo creció a niveles de alta tensión (≥4 sorbos), pulso sutil
           if (result.currentPot >= 4) {
-            setTimeout(() => soundManager.playHighStakesTension(), 250);
+            tensionTimerRef.current = setTimeout(() => {
+              tensionTimerRef.current = null;
+              soundManager.playHighStakesTension();
+            }, 250);
           }
         }
       } else {
@@ -173,15 +201,19 @@ export default function JuegoApuestasGame({
 
   // Plantarse y pasarle el pozo al siguiente jugador
   const handlePass = () => {
-    if (!canPass || isFlipping) return;
+    if (!canPass || isFlipping || actionLockRef.current) return;
 
+    actionLockRef.current = true;
     soundManager.playPassShield();
     manager.passTurn();
     syncState();
+    actionLockRef.current = false;
   };
 
   // Reiniciar partida
   const handleReset = () => {
+    clearPendingTimers();
+    setIsFlipping(false);
     soundManager.playTick(500);
     manager.reset();
     setJackpotModalData(null);

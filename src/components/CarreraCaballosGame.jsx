@@ -265,6 +265,30 @@ export default function CarreraCaballosGame({
   const [stumbledHorseId, setStumbledHorseId] = useState(null);
   const [advancingHorseId, setAdvancingHorseId] = useState(null);
   const resumeAutoRunAfterModal = useRef(false);
+  const advanceFxTimerRef = useRef(null);
+  const stumbleFxTimerRef = useRef(null);
+  const resumeAutoTimerRef = useRef(null);
+
+  const clearRaceFxTimers = () => {
+    if (advanceFxTimerRef.current) {
+      clearTimeout(advanceFxTimerRef.current);
+      advanceFxTimerRef.current = null;
+    }
+    if (stumbleFxTimerRef.current) {
+      clearTimeout(stumbleFxTimerRef.current);
+      stumbleFxTimerRef.current = null;
+    }
+    if (resumeAutoTimerRef.current) {
+      clearTimeout(resumeAutoTimerRef.current);
+      resumeAutoTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearRaceFxTimers();
+    };
+  }, []);
 
   // Apuestas en borrador durante la fase de apuestas
   const [draftBets, setDraftBets] = useState(() => {
@@ -404,14 +428,22 @@ export default function CarreraCaballosGame({
     // Resaltar caballo que avanza
     if (event.advancingHorse) {
       setAdvancingHorseId(event.advancingHorse.id);
-      setTimeout(() => setAdvancingHorseId(null), 800);
+      if (advanceFxTimerRef.current) clearTimeout(advanceFxTimerRef.current);
+      advanceFxTimerRef.current = setTimeout(() => {
+        advanceFxTimerRef.current = null;
+        setAdvancingHorseId(null);
+      }, 800);
     }
 
     // Comprobar si se activó alguna valla (Paso 3 y 4: Revelación y Tropezón)
     if (event.hurdlesTriggered && event.hurdlesTriggered.length > 0) {
       const hurdleInfo = event.hurdlesTriggered[0];
       setStumbledHorseId(hurdleInfo.penalizedHorse.id);
-      setTimeout(() => setStumbledHorseId(null), 1500);
+      if (stumbleFxTimerRef.current) clearTimeout(stumbleFxTimerRef.current);
+      stumbleFxTimerRef.current = setTimeout(() => {
+        stumbleFxTimerRef.current = null;
+        setStumbledHorseId(null);
+      }, 1500);
 
       if (autoRun) {
         resumeAutoRunAfterModal.current = true;
@@ -434,12 +466,20 @@ export default function CarreraCaballosGame({
     setActiveHurdleModal(null);
     if (resumeAutoRunAfterModal.current) {
       resumeAutoRunAfterModal.current = false;
-      setTimeout(() => setAutoRun(true), 400);
+      if (resumeAutoTimerRef.current) clearTimeout(resumeAutoTimerRef.current);
+      resumeAutoTimerRef.current = setTimeout(() => {
+        resumeAutoTimerRef.current = null;
+        setAutoRun(true);
+      }, 400);
     }
   };
 
   // Reiniciar carrera completa
   const handleResetRace = () => {
+    clearRaceFxTimers();
+    resumeAutoRunAfterModal.current = false;
+    setAdvancingHorseId(null);
+    setStumbledHorseId(null);
     soundManager.playTick(500);
     setAutoRun(false);
     setShowWinnerModal(false);

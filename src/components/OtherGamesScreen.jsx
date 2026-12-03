@@ -8,10 +8,6 @@ const OTHER_GAMES_CATALOG = [
     icon: '👑',
     category: 'Cartas',
     players: '2+ Jugadores',
-    badge: '¡Modo Virtual Jugable!',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    borderColor: 'border-amber-500/50 hover:border-amber-400',
-    color: 'from-amber-950/60 via-stone-900/90 to-amber-950/60',
     description:
       'Se coloca un vaso grande al centro. Cada carta de la baraja tiene una regla o dinámica. Cuando sale un Rey (Kaiser), debes verter un tercio de tu vaso al centro. ¡Quien saque el 4to Rey debe tomarse el vaso completo!',
     materials: 'Jugable 100% en la app (o con 1 baraja física y 1 vaso central).',
@@ -26,7 +22,6 @@ const OTHER_GAMES_CATALOG = [
       'Reina (Q): Preguntón (a quien le respondas una pregunta, bebe).',
       'Rey (K): Kaiser. Llena 1/3 del vaso central. El 4to Rey se lo toma al seco.',
     ],
-    status: 'Modo Virtual Activo en la App',
   },
   {
     id: 'trivia-bomba',
@@ -34,10 +29,6 @@ const OTHER_GAMES_CATALOG = [
     icon: '💣',
     category: 'Competitivo',
     players: '2+ Jugadores',
-    badge: '¡Modo Virtual Jugable!',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    borderColor: 'border-red-500/50 hover:border-red-400',
-    color: 'from-red-950/60 via-stone-900/90 to-red-950/60',
     description:
       'La Papa Caliente definitiva. Responde preguntas de trivia contrarreloj con un temporizador invisible de 45 a 80 segundos. Cada acierto suma +1 sorbo al pozo y te da derecho a pasar el teléfono. Si te equivocas, no hay spoilers: ¡debes responder otra de inmediato! Quien tenga el teléfono al estallar la bomba, ¡se bebe todo el pozo!',
     materials: 'Jugable 100% en la app (con 100 preguntas curadas, mecha reactiva y temporizador secreto).',
@@ -48,7 +39,6 @@ const OTHER_GAMES_CATALOG = [
       'Tic-Tac en Crescendo: La mecha y el sonido de la bomba se aceleran en 4 fases de tensión.',
       'Detonación 💥: Quien tenga el teléfono en las manos al sonar la explosión se bebe todos los sorbos del pozo acumulado.',
     ],
-    status: 'Modo Virtual Activo en la App',
   },
   {
     id: 'caballos',
@@ -56,10 +46,6 @@ const OTHER_GAMES_CATALOG = [
     icon: '🏇',
     category: 'Apuestas',
     players: '2+ Jugadores',
-    badge: '¡Modo Virtual Jugable!',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    borderColor: 'border-emerald-500/50 hover:border-emerald-400',
-    color: 'from-emerald-950/60 via-stone-900/90 to-emerald-950/60',
     description:
       '4 caballos con 4 colores distintos (Rojo, Oro, Esmeralda y Zafiro) compiten por la gloria. Apuesta sorbos o el vaso al seco, supera las vallas y regala sorbos en cada avance.',
     materials: 'Jugable 100% en la app (con baraja virtual, 6 vallas y apuestas).',
@@ -69,7 +55,6 @@ const OTHER_GAMES_CATALOG = [
       'Tropiezo en Vallas: Cuando los 4 caballos cruzan un tramo, se revela la carta lateral: ese caballo retrocede 1 casilla y el valor de sorbos a regalar sube en +1.',
       'Meta Final: Quien apostó al caballo ganador regala el DOBLE (o manda 2 vasos al seco); los perdedores beben su apuesta (o el vaso completo al seco).',
     ],
-    status: 'Modo Virtual Activo en la App',
   },
   {
     id: 'apuestas-mayor-menor',
@@ -77,10 +62,6 @@ const OTHER_GAMES_CATALOG = [
     icon: '📈',
     category: 'Cartas',
     players: '2+ Jugadores',
-    badge: '¡Modo Virtual Jugable!',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    borderColor: 'border-cyan-500/50 hover:border-cyan-400',
-    color: 'from-cyan-950/60 via-stone-900/90 to-cyan-950/60',
     description:
       'Casino Speakeasy en vivo. Predice si la carta siguiente será Mayor, Menor o el Jackpot de Mismo Número con probabilidades teóricas anti-conteo. Acierta para regalar sorbos y engordar el pozo, o plántate y pásale la bomba caliente al siguiente.',
     materials: 'Jugable 100% en la app (con probabilidades en vivo, pozo acumulativo y baraja inglesa).',
@@ -92,7 +73,6 @@ const OTHER_GAMES_CATALOG = [
       'Carta Gemela Imprevista: Si sale el mismo valor sin haberlo predicho, el pozo se duplica y se recomienda tomarlo al seco.',
       'Plantarme y Pasar Pozo: Al acertar al menos 1 vez, puedes plantarte y transferirle el pozo caliente al siguiente jugador.',
     ],
-    status: 'Modo Virtual Activo en la App',
   },
   {
     id: 'verdad-reto',
@@ -100,10 +80,6 @@ const OTHER_GAMES_CATALOG = [
     icon: '🌶️',
     category: 'Grupal',
     players: '2+ Jugadores',
-    badge: '¡Modo Virtual Jugable!',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    borderColor: 'border-rose-500/50 hover:border-rose-400',
-    color: 'from-rose-950/60 via-stone-900/90 to-rose-950/60',
     description:
       'El clásico juego de fiesta llevado al extremo con 300 cartas interactivas y 3 niveles de intensidad. Elige entre confesar tus secretos más íntimos o realizar penitencias y pruebas de valor.',
     materials: 'Jugable 100% en la app (300 cartas con 3 niveles de intensidad).',
@@ -113,11 +89,21 @@ const OTHER_GAMES_CATALOG = [
       'Resolución de mesa: Al resolver la carta, la mesa valida si "¡Cumplió! ✅" o "¡Arrugó! 🐔" pagando los sorbos de penitencia.',
       '3 Niveles de Intensidad: Previa Entre Amigos (2 sorbos), Picante 18+ (3 sorbos) y Extremo Jugo (4 sorbos).',
     ],
-    status: 'Modo Virtual Activo en la App',
   },
 ];
 
 const CATEGORIES = ['Todos', ...new Set(OTHER_GAMES_CATALOG.map((g) => g.category))];
+const CATEGORY_MARKS = {
+  Cartas: 'cards',
+  Competitivo: 'competitive',
+  Apuestas: 'bets',
+  Grupal: 'group',
+};
+
+function CategoryMark({ category }) {
+  const mark = CATEGORY_MARKS[category];
+  return mark && <span aria-hidden="true" className="catalog-category-mark" data-mark={mark} />;
+}
 
 export default function OtherGamesScreen({
   onBack,
@@ -128,6 +114,13 @@ export default function OtherGamesScreen({
   onPlayApuestas,
   onPlayBomba,
 }) {
+  const playActions = {
+    'cuarto-rey': [onPlayCuartoRey, 'Jugar Cuarto Rey'],
+    'trivia-bomba': [onPlayBomba, 'Jugar Trivia Bomba'],
+    caballos: [onPlayCaballos, 'Jugar Carrera de Caballos'],
+    'apuestas-mayor-menor': [onPlayApuestas, 'Jugar Apuestas'],
+    'verdad-reto': [onPlayVerdadReto, 'Jugar Verdad o Reto'],
+  };
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [expandedGameId, setExpandedGameId] = useState(null);
 
@@ -142,121 +135,80 @@ export default function OtherGamesScreen({
   };
 
   return (
-    <div className="h-dvh max-h-dvh flex flex-col justify-between items-center px-4 pt-safe pb-safe max-w-md md:max-w-4xl lg:max-w-5xl mx-auto relative overflow-hidden w-full animate-in fade-in duration-200">
-      {/* 1. Header Superior */}
-      <header className="w-full flex items-center justify-between py-2 border-b border-stone-800/80 shrink-0 gap-2">
-        <button
-          onClick={onBack}
-          className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-200 font-bold px-3 py-1.5 rounded-xl border border-stone-700/80 transition shadow cursor-pointer"
-          title="Volver al Menú Principal"
-        >
-          <span>←</span>
-          <span>Menú</span>
+    <div className="catalog h-dvh max-h-dvh flex flex-col items-center px-4 pt-safe pb-safe max-w-5xl mx-auto w-full">
+      <header className="catalog-divider w-full grid grid-cols-[auto_1fr_auto] items-start gap-2 py-2 border-b shrink-0">
+        <button type="button" onClick={onBack} className="catalog-control min-h-11 px-2.5 rounded-xl text-xs font-bold">
+          <span aria-hidden="true">← </span>Menú
         </button>
-
-        <div className="text-center min-w-0">
-          <h2 className="font-display font-black text-sm sm:text-base text-amber-400 tracking-wide flex items-center justify-center gap-1.5 truncate">
-            <span>🎮</span>
-            <span>Otros Juegos de Carrete</span>
-          </h2>
-          <p className="text-[10px] sm:text-xs text-stone-400 truncate">
-            Modos clásicos, apuestas y dinámicas alternativas para tu mesa
-          </p>
+        <div className="py-1 text-center min-w-0">
+          <h2 className="catalog-title font-display font-black text-lg leading-tight">Otros Juegos de Carrete</h2>
+          <p className="catalog-muted text-xs mt-0.5">Modos alternativos para tu mesa</p>
         </div>
-
         {onOpenSettings && (
-          <button
-            onClick={onOpenSettings}
-            className="text-sm bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-300 font-bold p-1.5 rounded-xl border border-stone-700/80 transition cursor-pointer"
-            title="Opciones y Ajustes"
-          >
-            ⚙️
+          <button type="button" onClick={onOpenSettings} className="catalog-control min-w-11 min-h-11 rounded-xl grid place-items-center" aria-label="Opciones">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" width="18" height="18" viewBox="0 0 24 24">
+              <path d="M4 7h16M4 17h16" />
+              <circle cx="8" cy="7" r="2" fill="var(--surface-control)" />
+              <circle cx="16" cy="17" r="2" fill="var(--surface-control)" />
+            </svg>
           </button>
         )}
       </header>
 
-      {/* 2. Filtros de Categorías */}
-      <div className="w-full py-2 shrink-0 flex items-center gap-1.5 overflow-x-auto custom-scrollbar">
-        {CATEGORIES.map((cat) => {
-          const isActive = selectedCategory === cat;
-          return (
-            <button
-              key={cat}
-              onClick={() => {
-                soundManager.playTick(750);
-                setSelectedCategory(cat);
-              }}
-              className={`text-xs px-3 py-1 rounded-xl font-bold whitespace-nowrap transition cursor-pointer active:scale-95 border ${
-                isActive
-                  ? 'bg-amber-400 text-stone-950 border-amber-300 shadow-md shadow-amber-500/20 font-black'
-                  : 'bg-[#161214] text-stone-400 border-stone-800 hover:text-stone-200 hover:border-stone-700'
-              }`}
-            >
-              {cat}
-            </button>
-          );
-        })}
+      <div className="w-full py-2 shrink-0 flex flex-wrap items-center gap-1.5" aria-label="Categorías de juegos" role="group">
+        {CATEGORIES.map((category) => (
+          <button
+            key={category}
+            type="button"
+            aria-pressed={selectedCategory === category}
+            onClick={() => {
+              soundManager.playTick(750);
+              setSelectedCategory(category);
+            }}
+            className="catalog-control min-h-10 px-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <CategoryMark category={category} />
+            {category}
+          </button>
+        ))}
       </div>
 
-      {/* 3. Listado de Juegos (Grid interactivo con scroll) */}
-      <main className="w-full flex-1 min-h-0 overflow-y-auto custom-scrollbar my-1 pr-1 space-y-3">
+      <main className="w-full flex-1 min-h-0 overflow-y-auto custom-scrollbar my-1 pe-1">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {filteredGames.map((game) => {
             const isExpanded = expandedGameId === game.id;
+            const [onPlay, playLabel] = playActions[game.id];
             return (
-              <div
-                key={game.id}
-                className={`bg-[#161214]/95 border-2 ${game.borderColor} rounded-2xl p-4 shadow-xl transition-all duration-200 flex flex-col justify-between`}
-              >
+              <article key={game.id} className="catalog-card rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
                 <div>
-                  {/* Encabezado del Juego */}
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-3xl p-2 bg-black/50 rounded-xl border border-white/10 shrink-0">
-                        {game.icon}
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="font-display font-black text-base text-white tracking-wide truncate">
-                          {game.name}
-                        </h3>
-                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${game.badgeColor}`}
-                          >
-                            {game.badge}
-                          </span>
-                          <span className="text-[10px] text-stone-400 font-medium">
-                            👥 {game.players}
-                          </span>
-                        </div>
+                  <div className="flex items-start gap-2.5 mb-2">
+                    <span aria-hidden="true" className="catalog-inset size-11 grid place-items-center text-2xl rounded-xl shrink-0">
+                      {game.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-pretty break-words font-display font-black text-base leading-tight">{game.name}</h3>
+                      <div className="flex items-center gap-x-2 gap-y-1 flex-wrap mt-1">
+                        <span className="catalog-label text-xs font-bold rounded-md px-2 py-0.5 inline-flex items-center gap-1.5" data-category={CATEGORY_MARKS[game.category]}>
+                          <CategoryMark category={game.category} />
+                          {game.category}
+                        </span>
+                        <span className="catalog-muted text-xs font-medium">{game.players}</span>
                       </div>
                     </div>
                   </div>
+                  <p className="catalog-muted text-sm leading-relaxed">{game.description}</p>
 
-                  {/* Descripción General */}
-                  <p className="text-xs text-stone-300 leading-relaxed mb-3">
-                    {game.description}
-                  </p>
-
-                  {/* Detalle Desplegable (Reglas & Materiales) */}
                   {isExpanded && (
-                    <div className="mt-3 pt-3 border-t border-stone-800/80 animate-in fade-in slide-in-from-top-2 duration-200 space-y-2.5">
-                      <div className="bg-black/40 rounded-xl p-2.5 border border-stone-800 text-xs">
-                        <strong className="text-amber-300 block mb-1">
-                          📦 Lo que necesitas:
-                        </strong>
-                        <span className="text-stone-300">{game.materials}</span>
+                    <div id={`rules-${game.id}`} className="catalog-inset mt-3 rounded-xl p-3 text-sm space-y-2.5">
+                      <div>
+                        <strong>Lo que necesitas</strong>
+                        <p className="catalog-muted">{game.materials}</p>
                       </div>
-
-                      <div className="bg-black/40 rounded-xl p-2.5 border border-stone-800 text-xs">
-                        <strong className="text-amber-300 block mb-1.5">
-                          📜 Reglas e Instrucciones:
-                        </strong>
-                        <ul className="space-y-1 text-stone-300 list-disc list-inside">
-                          {game.rules.map((rule, idx) => (
-                            <li key={idx} className="leading-snug">
-                              {rule}
-                            </li>
+                      <div>
+                        <strong>Reglas e instrucciones</strong>
+                        <ul className="catalog-muted mt-1 space-y-1 list-disc ps-5">
+                          {game.rules.map((rule) => (
+                            <li key={rule}>{rule}</li>
                           ))}
                         </ul>
                       </div>
@@ -264,101 +216,34 @@ export default function OtherGamesScreen({
                   )}
                 </div>
 
-                {/* Footer de la tarjeta con botones de juego y reglas */}
-                <div className="mt-3 pt-2.5 border-t border-stone-800/60 flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[11px] text-stone-400 font-medium flex items-center gap-1.5">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        ['cuarto-rey', 'verdad-reto', 'caballos', 'apuestas-mayor-menor', 'trivia-bomba'].includes(game.id)
-                          ? 'bg-emerald-400 animate-pulse'
-                          : 'bg-amber-400'
-                      }`}
-                    />
-                    <span
-                      className={
-                        ['cuarto-rey', 'verdad-reto', 'caballos', 'apuestas-mayor-menor', 'trivia-bomba'].includes(game.id)
-                          ? 'text-emerald-300 font-bold'
-                          : ''
-                      }
-                    >
-                      {['cuarto-rey', 'verdad-reto', 'caballos', 'apuestas-mayor-menor', 'trivia-bomba'].includes(game.id)
-                        ? '¡Modo Virtual Listo!'
-                        : game.status}
-                    </span>
-                  </span>
-
-                  <div className="flex items-center gap-1.5">
-                    {game.id === 'cuarto-rey' && onPlayCuartoRey && (
-                      <button
-                        onClick={onPlayCuartoRey}
-                        className="text-xs font-black px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-95 text-stone-950 border border-amber-300 shadow-md shadow-amber-500/25 transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Jugar Cuarto Rey</span>
-                      </button>
-                    )}
-
-                    {game.id === 'verdad-reto' && onPlayVerdadReto && (
-                      <button
-                        onClick={onPlayVerdadReto}
-                        className="text-xs font-black px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-rose-500 via-red-500 to-amber-500 hover:brightness-110 active:scale-95 text-white border border-rose-300 shadow-md shadow-rose-500/25 transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Jugar Verdad o Reto</span>
-                      </button>
-                    )}
-
-                    {game.id === 'caballos' && onPlayCaballos && (
-                      <button
-                        onClick={onPlayCaballos}
-                        className="text-xs font-black px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 hover:brightness-110 active:scale-95 text-stone-950 border border-emerald-300 shadow-md shadow-emerald-500/25 transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Jugar Carrera de Caballos</span>
-                      </button>
-                    )}
-
-                    {game.id === 'apuestas-mayor-menor' && onPlayApuestas && (
-                      <button
-                        onClick={onPlayApuestas}
-                        className="text-xs font-black px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-teal-400 to-emerald-400 hover:brightness-110 active:scale-95 text-stone-950 border border-cyan-300 shadow-md shadow-cyan-500/25 transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Jugar Apuestas</span>
-                      </button>
-                    )}
-
-                    {game.id === 'trivia-bomba' && onPlayBomba && (
-                      <button
-                        onClick={onPlayBomba}
-                        className="text-xs font-black px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-amber-500 hover:brightness-110 active:scale-95 text-white border border-red-400 shadow-md shadow-red-600/25 transition cursor-pointer flex items-center gap-1.5"
-                      >
-                        <span>▶️</span>
-                        <span>Jugar Trivia Bomba</span>
-                      </button>
-                    )}
-
-                    <button
-                      onClick={() => handleToggleExpand(game.id)}
-                      className="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 transition active:scale-95 cursor-pointer flex items-center gap-1"
-                    >
-                      <span>{isExpanded ? 'Cerrar ✕' : 'Ver Reglas 📖'}</span>
+                <div className="catalog-divider mt-3 pt-2.5 border-t flex items-center gap-2 flex-wrap">
+                  {onPlay && (
+                    <button type="button" onClick={onPlay} className="catalog-play min-h-11 px-3 rounded-xl text-sm font-black">
+                      {playLabel}
                     </button>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-controls={isExpanded ? `rules-${game.id}` : undefined}
+                    onClick={() => handleToggleExpand(game.id)}
+                    className="catalog-control min-h-11 px-3 rounded-xl text-sm font-bold"
+                  >
+                    {isExpanded ? 'Ocultar reglas' : 'Ver reglas'}
+                  </button>
+                  <span className="catalog-assist-note w-full text-xs font-bold">
+                    <span aria-hidden="true">✓ </span>Disponible para jugar en la app
+                  </span>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       </main>
 
-      {/* 4. Footer con acción rápida */}
-      <footer className="w-full py-2 flex items-center justify-between border-t border-stone-800/80 shrink-0 text-xs text-stone-400">
+      <footer className="catalog-divider catalog-muted w-full py-2 flex flex-wrap items-center justify-between gap-x-3 border-t shrink-0 text-xs">
         <span>Mostrando <strong>{filteredGames.length}</strong> juegos</span>
-        <button
-          onClick={onBack}
-          className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer"
-        >
+        <button type="button" onClick={onBack} className="catalog-title min-h-10 font-bold underline underline-offset-2">
           Volver al Menú Principal
         </button>
       </footer>

@@ -67,8 +67,10 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
     if (!cell || !cat) return;
     const iconEl = cell.querySelector('.reel-icon');
     const wordEl = cell.querySelector('.reel-word');
+    const markEl = cell.querySelector('.round-category-mark');
     if (iconEl) iconEl.textContent = cat.icon;
     if (wordEl) wordEl.textContent = cat.name;
+    if (markEl) markEl.dataset.mark = cat.id;
   };
 
   const wait = (ms) =>
@@ -112,7 +114,9 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
 
       const targetIndex = Math.floor(Math.random() * CATEGORIES.length);
       const targetCategory = CATEGORIES[targetIndex];
-      const totalSteps = 18;
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const totalSteps = reduceMotion ? 0 : 18;
+      if (reduceMotion) paintCell(cell0, targetCategory);
       let currentPos = position;
 
       for (let step = 0; step < totalSteps; step++) {
@@ -177,32 +181,29 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
   };
 
   return (
-    <div className="w-full max-w-lg mx-auto flex flex-col items-center select-none px-2 sm:px-4">
+    <div className="round-roulette w-full max-w-lg mx-auto flex flex-col items-center select-none px-2 sm:px-4">
       {/* Header con Logo y Textos de Estilo Tragamonedas */}
-      <div className="text-center mb-4 sm:mb-6">
+      <div className="text-center mb-3 sm:mb-6">
         <img
           src={logoImg}
           alt="Dando Jugo Logo"
-          className="brand-image w-28 sm:w-36 h-auto max-h-24 object-contain mx-auto mb-2 drop-shadow-md"
+          className="round-logo w-20 sm:w-28 h-16 sm:h-20 p-1.5 rounded-xl object-contain mx-auto mb-2"
         />
-        <p className="eyebrow text-xs sm:text-sm font-bold tracking-widest text-[#ff8b22] uppercase mb-1">
-          LA SUERTE DECIDE
-        </p>
-        <h2 className="headline text-2xl sm:text-3xl font-black text-[#fff1df] tracking-tight">
+        <h2 className="headline text-2xl sm:text-3xl font-black tracking-tight">
           Que corra la suerte.
         </h2>
-        <p className="text-xs sm:text-sm text-[#cbb9a9] max-w-md mx-auto mt-1 leading-snug">
-          Cuatro categorías. Un solo destino. Pulsa el botón y descubre qué toca en Dando Jugo.
+        <p className="round-muted text-sm max-w-md mx-auto mt-1 leading-snug">
+          Gira para descubrir qué categoría le toca a quien juega.
         </p>
       </div>
 
       {/* Panel Tragamonedas */}
       <section
-        className="game-panel w-full bg-[#1d1a18] border border-[#514031] rounded-3xl p-4 sm:p-6 shadow-2xl relative"
+        className="game-panel round-surface w-full border rounded-3xl p-4 sm:p-6 shadow-2xl relative"
         aria-label="Máquina tragamonedas de Dando Jugo"
       >
         <div className="machine-top flex items-center justify-center gap-3 mb-4" aria-hidden="true">
-          <span className="machine-tag font-mono text-xs font-bold tracking-widest text-[#ff8b22]">
+          <span className="machine-tag round-accent font-mono text-xs font-bold tracking-widest">
             DANDO JUGO · 777
           </span>
         </div>
@@ -210,24 +211,28 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
         <div className="reels flex justify-center">
           <div
             ref={frameRef}
-            className={`reel-frame w-full max-w-sm p-2 bg-[#493426] border border-[#765239] rounded-2xl shadow-inner ${
+            className={`reel-frame w-full max-w-sm p-2 round-inset border rounded-2xl shadow-inner ${
               isStopped ? 'stopped' : ''
             }`}
           >
-            <div className="reel-window relative h-36 sm:h-44 overflow-hidden rounded-xl bg-[#27211d]">
+            <div className="reel-window relative h-36 sm:h-44 overflow-hidden rounded-xl round-surface">
               <div ref={stripRef} className="reel-strip h-[200%]">
                 {/* Celda 0 (Visible actualmente) */}
                 <div ref={cell0Ref} className="reel-cell h-1/2 flex flex-col items-center justify-center gap-2 p-2">
                   <span className="reel-icon text-4xl sm:text-5xl">🧠</span>
-                  <span className="reel-word font-extrabold text-lg sm:text-2xl text-[#fff1df] tracking-wide">
-                    Trivia
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden="true" className="round-category-mark" data-mark="trivia" />
+                    <span className="reel-word font-extrabold text-lg sm:text-2xl tracking-wide">Trivia</span>
                   </span>
                 </div>
 
                 {/* Celda 1 (Siguiente que entra desde abajo) */}
                 <div ref={cell1Ref} className="reel-cell h-1/2 flex flex-col items-center justify-center gap-2 p-2">
                   <span className="reel-icon text-4xl sm:text-5xl"></span>
-                  <span className="reel-word font-extrabold text-lg sm:text-2xl text-[#fff1df] tracking-wide"></span>
+                  <span className="inline-flex items-center gap-2">
+                    <span aria-hidden="true" className="round-category-mark" />
+                    <span className="reel-word font-extrabold text-lg sm:text-2xl tracking-wide"></span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -235,15 +240,16 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
         </div>
 
         {/* Mensaje de Resultado de la Máquina */}
-        <p className="machine-result min-h-[36px] mt-3 sm:mt-4 text-center font-extrabold text-base sm:text-xl text-[#fff1df]">
+        <p className="machine-result min-h-[36px] mt-3 sm:mt-4 text-center font-extrabold text-base sm:text-xl" role="status">
           {resultText ? (
-            <span>
-              <span className="result-prefix text-[#ff8b22]">¡TOCÓ: </span>
+            <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
+              <span aria-hidden="true" className="round-category-mark" data-mark={CATEGORIES[position].id} />
+              <span className="result-prefix round-accent">¡TOCÓ: </span>
               {resultText.toUpperCase()}!
             </span>
           ) : (
-            <span className="text-stone-500 text-xs sm:text-sm font-semibold">
-              Presiona el botón para tirar del carrete
+            <span className="round-muted text-sm font-semibold">
+              Listo para girar
             </span>
           )}
         </p>
@@ -255,12 +261,11 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
           type="button"
           onClick={handleSpin}
           disabled={isSpinning}
-          className="spin-button w-full max-w-xs py-3.5 sm:py-4 px-8 rounded-full font-black text-base sm:text-lg tracking-wider uppercase shadow-xl transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
-          style={{ background: '#ff8b22', color: '#141414' }}
+          className="spin-button round-action w-full max-w-xs py-3.5 sm:py-4 px-8 rounded-full font-black text-base sm:text-lg tracking-wider uppercase shadow-xl transition-colors duration-200 motion-reduce:transition-none active:scale-95 motion-reduce:active:scale-100 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
         >
           {isSpinning ? (
             <span className="flex items-center justify-center gap-2">
-              <span className="animate-spin inline-block">🎰</span>
+              <span className="motion-safe:animate-spin inline-block">🎰</span>
               <span>GIRANDO…</span>
             </span>
           ) : (
@@ -268,7 +273,7 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
           )}
         </button>
 
-        <p className="text-[11px] sm:text-xs text-[#aa9788] text-center max-w-xs leading-relaxed">
+        <p className="round-muted text-xs sm:text-sm text-center max-w-xs leading-relaxed">
           Juega con moderación. Siempre puedes elegir una bebida sin alcohol.
         </p>
       </div>

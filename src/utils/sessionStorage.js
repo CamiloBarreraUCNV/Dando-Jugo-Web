@@ -9,6 +9,8 @@
  *    o terminar partida sin afectar la mesa ni las preferencias.
  */
 
+import { sanitizePalette } from './palette.js';
+
 export const STORAGE_VERSION = 1;
 export const TABLE_STORAGE_KEY = 'dando_jugo_table_v1';
 export const SESSION_STORAGE_KEY = 'dando_jugo_session_v1';
@@ -49,9 +51,14 @@ export const VALID_FREE_PLAY_TYPES = [
   'random',
 ];
 
+export const THEMES = ['light', 'light-2', 'dark', 'dark-2'];
+
 export const DEFAULT_PREFERENCES = {
   mode: 'caja',
   theme: 'dark',
+  colorAssist: false,
+  paletteEnabled: false,
+  palette: {},
   volume: 1.0,
   wheelSound: true,
   keepScreenOn: true,
@@ -192,13 +199,18 @@ function sanitizePlayers(rawPlayers) {
 
 function sanitizePreferences(rawPrefs = {}) {
   const mode = VALID_MODES.includes(rawPrefs.mode) ? rawPrefs.mode : DEFAULT_PREFERENCES.mode;
-  const theme = rawPrefs.theme === 'light' ? 'light' : 'dark';
+  const theme = THEMES.includes(rawPrefs.theme) ? rawPrefs.theme : DEFAULT_PREFERENCES.theme;
+  const colorAssist = rawPrefs.colorAssist === true;
   const parsedVol = typeof rawPrefs.volume === 'number' ? rawPrefs.volume : parseFloat(rawPrefs.volume);
   const volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(1, parsedVol)) : DEFAULT_PREFERENCES.volume;
   const wheelSound = typeof rawPrefs.wheelSound === 'boolean' ? rawPrefs.wheelSound : DEFAULT_PREFERENCES.wheelSound;
   const keepScreenOn = typeof rawPrefs.keepScreenOn === 'boolean' ? rawPrefs.keepScreenOn : DEFAULT_PREFERENCES.keepScreenOn;
 
-  return { mode, theme, volume, wheelSound, keepScreenOn };
+  return {
+    mode, theme, colorAssist, volume, wheelSound, keepScreenOn,
+    paletteEnabled: rawPrefs.paletteEnabled === true,
+    palette: sanitizePalette(rawPrefs.palette),
+  };
 }
 
 function readLegacyTableState() {
@@ -317,7 +329,7 @@ export function saveTableState({ players, preferences }) {
   // Escritura espejo en claves legacy
   safeSetItem(LEGACY_KEYS.players, JSON.stringify(cleanPlayers));
   safeSetItem(LEGACY_KEYS.mode, cleanPrefs.mode);
-  safeSetItem(LEGACY_KEYS.theme, cleanPrefs.theme);
+  safeSetItem(LEGACY_KEYS.theme, cleanPrefs.theme.startsWith('light') ? 'light' : 'dark');
   safeSetItem(LEGACY_KEYS.volume, String(cleanPrefs.volume));
   safeSetItem(LEGACY_KEYS.wheelSound, cleanPrefs.wheelSound ? 'true' : 'false');
   safeSetItem(LEGACY_KEYS.wakeLock, cleanPrefs.keepScreenOn ? 'true' : 'false');

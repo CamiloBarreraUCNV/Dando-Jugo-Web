@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test, beforeEach } from 'node:test';
+import { loadTableState, saveTableState, TABLE_STORAGE_KEY, LEGACY_KEYS, resetMemoryStoreForTests } from '../src/utils/sessionStorage.js';
+
+import { contrastRatio, resolvePalette } from '../src/utils/palette.js';
+
+let storage;
+beforeEach(() => {
+  resetMemoryStoreForTests();
+  storage = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, String(value)),
+    },
+  };
+});
+
+for (const theme of ['light', 'light-2', 'dark', 'dark-2']) {
+  test(`persists ${theme} and enhanced color cues together`, () => {
+    saveTableState({ preferences: { theme, colorAssist: true, volume: 0.45 } });
+    assert.equal(loadTableState().preferences.theme, theme);
+    assert.equal(loadTableState().preferences.colorAssist, true);
+    assert.equal(loadTableState().preferences.volume, 0.45);
+    assert.equal(storage.get(LEGACY_KEYS.theme), theme.startsWith('light') ? 'light' : 'dark');
+  });
+}
+
+test('keeps existing clear/dark selections and defaults invalid color cues to off', () => {
+  storage.set(LEGACY_KEYS.theme, 'light');
+  assert.equal(loadTableState().preferences.theme, 'light');
+  assert.equal(loadTableState().preferences.colorAssist, false);
+  storage.set(TABLE_STORAGE_KEY, JSON.stringify({ preferences: { theme: 'invalid', colorAssist: 'true' } }));
+  assert.equal(loadTableState().preferences.theme, 'dark');
+  assert.equal(loadTableState().preferences.colorAssist, false);
+});
+
+test('persists valid palette overrides independently of theme and color assistance', () => {
+  saveTableState({
+    preferences: {
+      theme: 'dark-2',
+      colorAssist: true,
+      paletteEnabled: true,
+      palette: { primary: '#Aa342F', surface: '#214567', text: 'invalid', extra: '#111111' },
+    },
+  });
+  const preferences = loadTableState().preferences;
+  assert.equal(preferences.theme, 'dark-2');
+  assert.equal(preferences.colorAssist, true);
+  assert.equal(preferences.paletteEnabled, true);
+  assert.deepEqual(preferences.palette, { primary: '#aa342f', surface: '#214567' });
+  saveTableState({ preferences: { ...preferences, paletteEnabled: false } });
+  assert.equal(loadTableState().preferences.paletteEnabled, false);
+  assert.deepEqual(loadTableState().preferences.palette, preferences.palette);
+});
+
+test('malformed palette settings fall back to the selected theme', () => {
+  storage.set(TABLE_STORAGE_KEY, JSON.stringify({
+    preferences: { theme: 'light-2', paletteEnabled: 'true', palette: { background: 'red; color: red' } },
+  }));
+  const preferences = loadTableState().preferences;
+  assert.equal(preferences.theme, 'light-2');
+  assert.equal(preferences.paletteEnabled, false);
+  assert.deepEqual(preferences.palette, {});
+});
+
+test('derives readable text for opposing backgrounds and bright action colors', () => {
+  const { tokens, textAdjusted, accentAdjusted } = resolvePalette({
+    background: '#ffffff', surface: '#181320', text: '#909090',
+    primary: '#ff9b54', secondary: '#181320',
+  });
+  assert.equal(textAdjusted, true);
+  assert.equal(accentAdjusted, true);
+  for (const [foreground, background] of [
+    ['--text-primary', '--surface-dialog'],
+    ['--text-primary', '--surface-control'],
+    ['--text-muted', '--surface-hover'],
+    ['--palette-canvas-text', '--surface-canvas'],
+    ['--palette-canvas-accent', '--surface-canvas'],
+    ['--accent-text', '--surface-dialog'],
+    ['--accent-text', '--surface-hover'],
+    ['--accent-ink', '--accent-fill'],
+    ['--accent-ink', '--accent-hover'],
+  ]) {
+    assert.ok(contrastRatio(tokens[foreground], tokens[background]) >= 4.5,
+      `${foreground} on ${background} must retain 4.5:1 contrast`);
+  }
+});

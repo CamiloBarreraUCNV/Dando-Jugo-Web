@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CuartoReyDeckManager, CARD_RULES } from '../utils/cuartoReyDeck';
+import {
+  CuartoReyDeckManager,
+  CARD_RULES,
+  JOKER_RULE,
+  MINIGAME_CARD_MAP,
+} from '../utils/cuartoReyDeck';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
@@ -169,7 +174,7 @@ function CardDeckStack({ cardsRemaining, onDraw, isDrawing, disabled }) {
 /**
  * Modal de Revelación con Animación de Volteo 3D (Pasos 3 y 4)
  */
-function CardRevealModal({ card, activePlayer, onClose }) {
+function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
   const [isFlipped, setIsFlipped] = useState(false);
 
   useEffect(() => {
@@ -223,12 +228,14 @@ function CardRevealModal({ card, activePlayer, onClose }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm flex flex-col items-center gap-4"
+        className="w-full max-w-sm flex flex-col items-center gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Contenedor con Perspectiva 3D */}
+        {/* Contenedor con Perspectiva 3D (sin scroll vertical interno en ninguna carta) */}
         <div
-          className="relative w-64 sm:w-72 h-96 sm:h-[420px]"
+          className={`relative w-72 sm:w-80 ${
+            card.minigamePrompt ? 'h-[320px] sm:h-[350px]' : 'h-[390px] sm:h-[420px]'
+          }`}
           style={{ perspective: '1200px' }}
         >
           {/* Tarjeta con transformación 3D */}
@@ -241,7 +248,7 @@ function CardRevealModal({ card, activePlayer, onClose }) {
           >
             {/* CARA TRASERA (Dando Jugo Logo Speakeasy) */}
             <div
-              className="absolute inset-0 w-full h-full rounded-3xl p-4 border-2 border-amber-500/70 bg-gradient-to-br from-amber-950 via-[#191216] to-stone-950 shadow-2xl flex flex-col items-center justify-between"
+              className="absolute inset-0 w-full h-full rounded-3xl p-4 border-2 border-amber-500/70 bg-gradient-to-br from-amber-950 via-[#191216] to-stone-950 shadow-2xl flex flex-col items-center justify-between overflow-hidden"
               style={{
                 backfaceVisibility: 'hidden',
                 WebkitBackfaceVisibility: 'hidden',
@@ -269,7 +276,7 @@ function CardRevealModal({ card, activePlayer, onClose }) {
 
             {/* CARA DELANTERA (Naipe Revelado rotado 180deg) */}
             <div
-              className={`absolute inset-0 w-full h-full rounded-3xl p-4 sm:p-5 border-2 ${
+              className={`absolute inset-0 w-full h-full rounded-3xl p-4 sm:p-5 border-2 overflow-hidden ${
                 card.isFourthKing
                   ? 'border-red-500 shadow-2xl shadow-red-600/50 bg-gradient-to-b from-[#240e13] via-[#150a0d] to-[#0a0507]'
                   : 'border-amber-400/80 shadow-2xl shadow-amber-500/20 bg-gradient-to-b from-[#1b1518] via-[#120d10] to-[#0a0709]'
@@ -281,7 +288,7 @@ function CardRevealModal({ card, activePlayer, onClose }) {
               }}
             >
               {/* Esquina Superior Izquierda: Valor y Palo */}
-              <div className="w-full flex items-center justify-between">
+              <div className="w-full flex items-center justify-between shrink-0">
                 <div
                   className={`flex flex-col items-center leading-none ${
                     card.isFourthKing
@@ -308,33 +315,33 @@ function CardRevealModal({ card, activePlayer, onClose }) {
                 </span>
               </div>
 
-              {/* Centro de la Carta: Icono, Título y Dinámica */}
-              <div className="flex flex-col items-center text-center my-auto py-2">
-                <span className="text-4xl sm:text-5xl mb-2 drop-shadow-md">
+              {/* Centro de la Carta: Icono, Título y Dinámica (sin scroll vertical) */}
+              <div className="flex flex-col items-center text-center my-auto py-1 w-full">
+                <span className="text-3xl sm:text-4xl mb-1.5 drop-shadow-md">
                   {card.isFourthKing ? '👑💀' : card.rule.icon}
                 </span>
                 <h3
-                  className={`font-display font-black text-lg sm:text-xl tracking-wide uppercase drop-shadow mb-1.5 ${
+                  className={`font-display font-black text-base sm:text-lg tracking-wide uppercase drop-shadow mb-1 ${
                     card.isFourthKing ? 'text-red-400 animate-pulse' : 'text-white'
                   }`}
                 >
                   {card.rule.title}
                 </h3>
-                <p className="text-xs sm:text-sm text-stone-300 leading-relaxed max-w-[240px]">
+                <p className="text-xs sm:text-[13px] text-stone-300 leading-snug max-w-[260px]">
                   {card.rule.description}
                 </p>
 
                 {/* Si es un Rey (1 al 3): Banner especial de advertencia */}
                 {card.isKing && !card.isFourthKing && (
-                  <div className="mt-3 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-[11px] font-bold text-amber-300 animate-pulse flex items-center gap-1.5">
+                  <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-[11px] font-bold text-amber-300 animate-pulse flex items-center gap-1.5">
                     <span>👑</span>
-                    <span>¡Rey #{card.kingNumber} de 4 en la copa!</span>
+                    <span>¡Rey #{card.kingNumber} de 4 en la copa! + Eliges 1 Joker</span>
                   </div>
                 )}
 
                 {/* Si es el 4.º Rey */}
                 {card.isFourthKing && (
-                  <div className="mt-3 px-3 py-1.5 rounded-xl bg-red-500/30 border border-red-400 text-xs font-black text-red-200 animate-pulse flex items-center gap-1.5">
+                  <div className="mt-2.5 px-3 py-1.5 rounded-xl bg-red-500/30 border border-red-400 text-xs font-black text-red-200 animate-pulse flex items-center gap-1.5">
                     <span>💀</span>
                     <span>¡EL VASO ES TODO TUYO!</span>
                   </div>
@@ -342,7 +349,7 @@ function CardRevealModal({ card, activePlayer, onClose }) {
               </div>
 
               {/* Esquina Inferior Derecha: Valor y Palo invertidos */}
-              <div className="w-full flex items-end justify-between border-t border-stone-800/80 pt-2">
+              <div className="w-full flex items-end justify-between border-t border-stone-800/80 pt-2 shrink-0">
                 <div className="flex items-center gap-1.5 text-stone-400 text-[10px]">
                   <span>Palo:</span>
                   <strong className={isRed ? 'text-red-400' : 'text-amber-300'}>
@@ -369,6 +376,29 @@ function CardRevealModal({ card, activePlayer, onClose }) {
           </div>
         </div>
 
+        {/* Tarjeta de Minijuego fuera del naipe 3D (Cartas 5, 6 y 9) para evitar scroll en el naipe */}
+        {card.minigamePrompt && (
+          <div className="w-full bg-[#1a1518] border border-amber-400/45 rounded-2xl p-3 text-left shadow-xl">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                🎲 Carta de {card.minigamePrompt.categoryLabel}
+              </span>
+              {onRerollMinigame && (
+                <button
+                  type="button"
+                  onClick={onRerollMinigame}
+                  className="text-[11px] font-bold text-amber-200 hover:text-white bg-amber-500/20 hover:bg-amber-500/35 px-2.5 py-0.5 rounded-lg border border-amber-400/40 transition cursor-pointer shrink-0"
+                >
+                  🔄 Otra
+                </button>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm font-semibold text-white leading-snug">
+              {card.minigamePrompt.descripcion}
+            </p>
+          </div>
+        )}
+
         {/* Ficha del Jugador que sacó la carta y Botón de Acción */}
         <div className="w-full flex flex-col items-center gap-2">
           <div className="flex items-center gap-2 text-xs text-stone-300 bg-stone-900/80 px-3 py-1 rounded-full border border-stone-800">
@@ -387,13 +417,172 @@ function CardRevealModal({ card, activePlayer, onClose }) {
             className={`w-full py-3 px-6 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 ${
               card.isFourthKing
                 ? 'bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:brightness-110 text-white shadow-red-600/30 border border-red-400'
+                : card.isKing
+                ? 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-amber-500 hover:brightness-110 text-white shadow-purple-500/30 border border-purple-300'
                 : 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 text-stone-950 shadow-amber-500/25 border border-amber-300'
             }`}
           >
-            <span>{card.isFourthKing ? '☠️ Ver Castigo del Fondo Blanco' : 'Siguiente Jugador'}</span>
+            <span>
+              {card.isFourthKing
+                ? '☠️ Ver Castigo del Fondo Blanco'
+                : card.isKing
+                ? `🃏 Elegir Joker del Rey #${card.kingNumber}`
+                : 'Siguiente Jugador'}
+            </span>
             <span>→</span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Modal de Selección de Joker (1 entre 3 habilidades) al destapar Reyes 1 al 3
+ */
+function JokerChoiceModal({ choices = [], kingNumber, activePlayer, onSelect }) {
+  const avatar = getAnimalAvatar(activePlayer?.animal);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
+    >
+      <div className="w-full max-w-md bg-[#161218] border-2 border-purple-500/70 rounded-3xl p-4 sm:p-5 shadow-2xl shadow-purple-950/60 flex flex-col">
+        <div className="text-center mb-2.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 text-[11px] font-black uppercase tracking-wider mb-1.5">
+            <span>👑</span>
+            <span>Rey #{kingNumber} de 4 • Poder de Joker</span>
+          </div>
+          <h3 className="font-display font-black text-lg sm:text-xl text-white tracking-wide uppercase">
+            Elige 1 de 3 Jokers
+          </h3>
+          <p className="text-[11px] sm:text-xs text-stone-300 mt-0.5">
+            Esta habilidad quedará activa para toda la mesa sin alterar el mazo ni los Reyes.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-center gap-2 text-xs text-stone-300 bg-black/40 px-3 py-1 rounded-full border border-stone-800 self-center mb-2.5">
+          <img
+            src={avatar.image}
+            alt={avatar.name}
+            className="w-4 h-4 rounded object-contain border border-purple-400/60"
+          />
+          <span>
+            Elige <strong className="text-purple-300">{activePlayer?.name}</strong>
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {choices.map((joker) => (
+            <button
+              key={joker.id}
+              type="button"
+              onClick={() => onSelect(joker.id)}
+              className="w-full text-left bg-[#1f1824] hover:bg-[#2a1f32] active:scale-[0.98] border border-purple-500/40 hover:border-purple-400 rounded-2xl p-3 transition-all flex items-start gap-2.5 shadow-lg cursor-pointer group"
+            >
+              <span className="text-xl sm:text-2xl p-1.5 rounded-xl bg-purple-950/80 border border-purple-500/30 shrink-0 group-hover:scale-110 transition-transform">
+                {joker.icon}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="font-display font-black text-sm text-white group-hover:text-purple-200 transition">
+                    {joker.title}
+                  </strong>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0">
+                    {joker.badge}
+                  </span>
+                </div>
+                <p className="text-[11px] sm:text-xs text-stone-300 mt-0.5 leading-snug">{joker.description}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Modal de Consulta de Jokers Activos en la Mesa
+ */
+function ActiveJokersModal({ activeJokers = [], onClose }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md bg-[#161218] border-2 border-purple-500/60 rounded-3xl p-5 shadow-2xl max-h-[85vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-stone-800 pb-3 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xl">🃏</span>
+            <h3 className="font-display font-black text-base text-purple-300">
+              Jokers Activos en Mesa ({activeJokers.length})
+            </h3>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-stone-400 hover:text-white font-bold p-1 rounded-lg cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        {activeJokers.length === 0 ? (
+          <p className="text-xs text-stone-400 text-center py-6">
+            Aún no hay Jokers activos. Cada vez que salga un Rey (1.° al 3.°), se elegirá 1 de 3 habilidades para toda la mesa.
+          </p>
+        ) : (
+          <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
+            {activeJokers.map((joker) => (
+              <div
+                key={joker.id}
+                className="bg-black/45 border border-purple-500/30 rounded-2xl p-3 flex items-start gap-3 text-xs"
+              >
+                <span className="text-2xl p-1.5 bg-purple-950/70 rounded-xl shrink-0">
+                  {joker.icon}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <strong className="text-purple-200 font-black text-sm">{joker.title}</strong>
+                    {joker.kingNumber && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                        Rey #{joker.kingNumber}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-stone-300 mt-0.5 leading-snug">{joker.description}</p>
+                  {joker.chosenBy && (
+                    <span className="text-[10px] text-stone-500 mt-1 block">
+                      Activado por {joker.chosenBy}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <button
+          onClick={onClose}
+          className="mt-4 w-full py-2.5 bg-purple-500 hover:bg-purple-400 text-stone-950 font-black rounded-xl text-xs uppercase tracking-wider transition cursor-pointer"
+        >
+          Cerrar
+        </button>
       </div>
     </div>
   );
@@ -476,8 +665,10 @@ function FourthKingClimaxModal({
             <strong className="text-amber-400 text-sm font-black">4 / 4</strong>
           </div>
           <div className="bg-black/50 border border-stone-800 rounded-xl p-2 flex flex-col items-center">
-            <span className="text-[10px] text-stone-500">Castigo</span>
-            <strong className="text-red-400 text-sm font-black">Al Seco</strong>
+            <span className="text-[10px] text-stone-500">Jokers activos</span>
+            <strong className="text-purple-300 text-sm font-black">
+              {stats.activeJokersCount ?? 0}
+            </strong>
           </div>
         </div>
 
@@ -521,12 +712,18 @@ export default function CuartoReyGame({
     return mgr;
   });
   const [stats, setStats] = useState(() => deckManager.getStats());
+  const [activeJokers, setActiveJokers] = useState(() => [...deckManager.activeJokers]);
+  const [pendingJokerChoices, setPendingJokerChoices] = useState(() => [
+    ...deckManager.pendingJokerChoices,
+  ]);
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(() =>
     Number.isInteger(savedSlice?.currentPlayerIndex) && savedSlice.currentPlayerIndex >= 0
       ? savedSlice.currentPlayerIndex
       : 0
   );
   const [showCheatSheet, setShowCheatSheet] = useState(false);
+  const [showActiveJokersModal, setShowActiveJokersModal] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [isDrawing, setIsDrawing] = useState(false);
   const [revealedCard, setRevealedCard] = useState(() => savedSlice?.revealedCard || null);
   const [victimPlayer, setVictimPlayer] = useState(() => savedSlice?.victimPlayer || null);
@@ -541,7 +738,16 @@ export default function CuartoReyGame({
       victimPlayer,
       showClimaxModal,
     });
-  }, [deckManager, stats, currentPlayerIndex, revealedCard, victimPlayer, showClimaxModal]);
+  }, [
+    deckManager,
+    stats,
+    activeJokers,
+    pendingJokerChoices,
+    currentPlayerIndex,
+    revealedCard,
+    victimPlayer,
+    showClimaxModal,
+  ]);
 
   // Jugador activo
   const activePlayer =
@@ -558,7 +764,15 @@ export default function CuartoReyGame({
 
   // Extraer carta y activar animación 3D de volteo (protegido contra doble toque)
   const handleDrawCard = () => {
-    if (isDrawing || actionLockRef.current || stats.isGameOver || revealedCard) return;
+    if (
+      isDrawing ||
+      actionLockRef.current ||
+      stats.isGameOver ||
+      revealedCard ||
+      pendingJokerChoices.length > 0
+    ) {
+      return;
+    }
     actionLockRef.current = true;
     setIsDrawing(true);
     soundManager.playCardFlip();
@@ -575,18 +789,47 @@ export default function CuartoReyGame({
     actionLockRef.current = false;
   };
 
-  // Cerrar la carta revelada y avanzar el turno o activar clímax del 4.º Rey (protegido contra doble toque)
+  // Pedir otra sugerencia de minijuegos.json para cartas 5, 6 o 9 sin alterar mazo ni Reyes
+  const handleRerollMinigame = () => {
+    if (!revealedCard) return;
+    const nextPrompt = deckManager.drawMinigamePrompt(revealedCard.value);
+    if (!nextPrompt) return;
+    soundManager.playTick(700);
+    setRevealedCard((prev) => (prev ? { ...prev, minigamePrompt: nextPrompt } : null));
+  };
+
+  // Cerrar la carta revelada: 4.º Rey -> Clímax; Rey 1-3 -> Elegir Joker; Resto -> Siguiente turno
   const handleCloseCard = () => {
     if (!revealedCard || actionLockRef.current) return;
     actionLockRef.current = true;
     soundManager.playTick(600);
     const wasFourth = revealedCard.isFourthKing;
+    const wasKing = revealedCard.isKing && !wasFourth;
     setRevealedCard(null);
 
     if (wasFourth) {
       setShowClimaxModal(true);
+    } else if (wasKing && deckManager.pendingJokerChoices.length > 0) {
+      setPendingJokerChoices([...deckManager.pendingJokerChoices]);
     } else if (players.length > 0) {
       setCurrentPlayerIndex((prev) => (prev + 1) % players.length);
+    }
+    actionLockRef.current = false;
+  };
+
+  // Resolver la elección de 1 entre 3 Jokers y volver al flujo normal sin alterar conteos
+  const handleSelectJoker = (jokerId) => {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    const chosen = deckManager.selectJoker(jokerId, activePlayer.name);
+    if (chosen) {
+      soundManager.playSuccess();
+      setActiveJokers([...deckManager.activeJokers]);
+      setPendingJokerChoices([]);
+      setStats(deckManager.getStats());
+      if (players.length > 0) {
+        setCurrentPlayerIndex((prev) => (prev + 1) % players.length);
+      }
     }
     actionLockRef.current = false;
   };
@@ -596,21 +839,28 @@ export default function CuartoReyGame({
     soundManager.playSuccess();
     deckManager.reset();
     setStats(deckManager.getStats());
+    setActiveJokers([]);
+    setPendingJokerChoices([]);
+    setShowActiveJokersModal(false);
+    setShowResetConfirm(false);
     setRevealedCard(null);
     setShowClimaxModal(false);
     setVictimPlayer(null);
     setCurrentPlayerIndex(0);
   };
 
-  // Soporte de tecla Escape para cerrar tabla de reglas
+  // Soporte de tecla Escape para cerrar modales secundarios (reglas / confirmación de reinicio)
   useEffect(() => {
-    if (!showCheatSheet) return;
+    if (!showCheatSheet && !showResetConfirm) return;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setShowCheatSheet(false);
+      if (e.key === 'Escape') {
+        if (showResetConfirm) setShowResetConfirm(false);
+        else if (showCheatSheet) setShowCheatSheet(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showCheatSheet]);
+  }, [showCheatSheet, showResetConfirm]);
 
   return (
     <div className="h-dvh max-h-dvh flex flex-col justify-between items-center px-4 pt-safe pb-safe max-w-md md:max-w-4xl lg:max-w-5xl mx-auto relative overflow-hidden w-full animate-in fade-in duration-200">
@@ -633,17 +883,18 @@ export default function CuartoReyGame({
             </h2>
           </div>
           <span className="text-[10px] text-stone-400 block truncate">
-            Copa del Káiser • {stats.remaining} cartas restantes
+            Copa del Káiser • Baraja Tradicional
           </span>
         </div>
 
         <div className="flex items-center gap-1">
           <button
             onClick={() => setShowCheatSheet(true)}
-            className="text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-amber-300 font-bold px-2.5 py-1.5 rounded-xl border border-stone-700/80 transition cursor-pointer"
-            title="Ver Reglas de las Cartas"
+            className="flex items-center gap-1 text-xs bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-amber-300 font-bold px-2.5 py-1.5 rounded-xl border border-stone-700/80 transition cursor-pointer"
+            title="Consultar Reglas y Jokers"
           >
-            📖
+            <span>📖</span>
+            <span className="hidden sm:inline">Reglas</span>
           </button>
           {onOpenSettings && (
             <button
@@ -657,63 +908,127 @@ export default function CuartoReyGame({
         </div>
       </header>
 
-      {/* Banner de Aviso cuando el juego termina (4.º Rey) */}
-      {stats.isGameOver && (
-        <div className="w-full bg-red-950/80 border-2 border-red-500/80 rounded-2xl p-2.5 flex items-center justify-between text-xs my-1 animate-pulse shadow-lg shadow-red-950/60 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-2xl shrink-0">👑💀</span>
-            <div className="min-w-0">
-              <strong className="text-white block font-display tracking-wide truncate">
-                ¡PARTIDA FINALIZADA!
-              </strong>
-              <span className="text-red-200 truncate block">
-                La Copa es para <strong>{victimPlayer?.name || activePlayer.name}</strong>
-              </span>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowClimaxModal(true)}
-            className="text-xs bg-red-500 hover:bg-red-400 text-stone-950 font-black px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0"
-          >
-            Ver Castigo
-          </button>
-        </div>
-      )}
-
-      {/* 2. Banner del Jugador en Turno */}
-      {!stats.isGameOver && (
-        <div className="w-full bg-[#161214]/90 border border-amber-900/40 rounded-2xl px-3 py-2 flex items-center justify-between gap-3 shadow-md shrink-0 my-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={avatar.image}
-              alt={avatar.name}
-              className="w-10 h-10 object-contain rounded-xl bg-black/60 p-0.5 border border-amber-400/60 drop-shadow shrink-0"
-            />
-            <div className="min-w-0">
-              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400/80 block">
-                ES EL TURNO DE
-              </span>
-              <div className="flex items-center gap-1.5">
-                <span className="font-display font-black text-sm sm:text-base text-white truncate">
-                  {activePlayer.name}
-                </span>
-                <span className="text-xs">
-                  {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
+      {/* 2. Jerarquía Superior: Turno / Final + Barra Unificada de Estado (Reyes, Mazo, Jokers) */}
+      <div className="w-full flex flex-col gap-1.5 shrink-0 my-1">
+        {stats.isGameOver ? (
+          <div className="w-full bg-red-950/80 border-2 border-red-500/80 rounded-2xl p-2.5 flex items-center justify-between text-xs animate-pulse shadow-lg shadow-red-950/60">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-2xl shrink-0">👑💀</span>
+              <div className="min-w-0">
+                <strong className="text-white block font-display tracking-wide truncate">
+                  ¡PARTIDA FINALIZADA!
+                </strong>
+                <span className="text-red-200 truncate block">
+                  La Copa es para <strong>{victimPlayer?.name || activePlayer.name}</strong>
                 </span>
               </div>
             </div>
+            <button
+              onClick={() => setShowClimaxModal(true)}
+              className="text-xs bg-red-500 hover:bg-red-400 text-stone-950 font-black px-3 py-1.5 rounded-xl transition cursor-pointer shrink-0"
+            >
+              Ver Castigo
+            </button>
+          </div>
+        ) : (
+          <div className="w-full bg-[#161214]/90 border border-amber-900/40 rounded-2xl px-3 py-2 flex items-center justify-between gap-3 shadow-md">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={avatar.image}
+                alt={avatar.name}
+                className="w-10 h-10 object-contain rounded-xl bg-black/60 p-0.5 border border-amber-400/60 drop-shadow shrink-0"
+              />
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400/80 block">
+                  ES EL TURNO DE
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-display font-black text-sm sm:text-base text-white truncate">
+                    {activePlayer.name}
+                  </span>
+                  <span className="text-xs">
+                    {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {nextPlayer && (
+              <span className="text-[11px] text-stone-400 shrink-0 text-right">
+                Siguiente: <strong className="text-stone-300">{nextPlayer.name}</strong>
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Barra de Estado Consistente: Reyes • Mazo • Jokers */}
+        <div className="w-full grid grid-cols-3 gap-1.5 text-center">
+          <div
+            className={`rounded-xl px-2 py-1.5 border text-[11px] flex flex-col items-center justify-center ${
+              stats.isGameOver
+                ? 'bg-red-950/50 border-red-500/50 text-red-200'
+                : stats.kingsDrawn === 3
+                ? 'bg-amber-950/50 border-amber-500/50 text-amber-200'
+                : 'bg-[#161214]/80 border-stone-800 text-stone-200'
+            }`}
+          >
+            <span className="text-[9px] uppercase tracking-wider text-stone-400 font-bold">
+              👑 Reyes
+            </span>
+            <strong className="font-display font-black text-xs sm:text-sm text-amber-300">
+              {stats.kingsDrawn} / 4
+            </strong>
           </div>
 
-          {nextPlayer && (
-            <span className="text-[11px] text-stone-400 shrink-0 text-right">
-              Siguiente: <strong className="text-stone-300">{nextPlayer.name}</strong>
+          <div className="rounded-xl px-2 py-1.5 border bg-[#161214]/80 border-stone-800 text-stone-200 text-[11px] flex flex-col items-center justify-center">
+            <span className="text-[9px] uppercase tracking-wider text-stone-400 font-bold">
+              🃏 Mazo
             </span>
-          )}
+            <strong className="font-display font-black text-xs sm:text-sm text-white">
+              {stats.remaining} / {stats.totalCards}
+            </strong>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowActiveJokersModal(true)}
+            className={`rounded-xl px-2 py-1.5 border text-[11px] flex flex-col items-center justify-center transition cursor-pointer ${
+              activeJokers.length > 0
+                ? 'bg-purple-950/45 border-purple-500/50 hover:border-purple-400 text-purple-200'
+                : 'bg-[#161214]/80 border-stone-800 hover:border-stone-700 text-stone-400'
+            }`}
+            title="Ver Jokers activos en la mesa"
+          >
+            <span className="text-[9px] uppercase tracking-wider text-purple-300/80 font-bold">
+              🎭 Jokers
+            </span>
+            <strong className="font-display font-black text-xs sm:text-sm text-purple-200">
+              {activeJokers.length} {activeJokers.length === 1 ? 'activo' : 'activos'}
+            </strong>
+          </button>
         </div>
-      )}
+
+        {/* Tira compacta de Jokers activos en mesa */}
+        {activeJokers.length > 0 && (
+          <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            {activeJokers.map((joker) => (
+              <button
+                key={joker.id}
+                type="button"
+                onClick={() => setShowActiveJokersModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-[11px] font-bold text-purple-200 shrink-0 transition cursor-pointer"
+                title={joker.description}
+              >
+                <span>{joker.icon}</span>
+                <span>{joker.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 3. Área Central: La Copa del Káiser + El Mazo 3D */}
-      <main className="w-full flex-1 min-h-0 flex flex-col items-center justify-around py-1 overflow-hidden">
+      <main className="w-full flex-1 min-h-0 flex flex-col md:flex-row items-center justify-around gap-2 md:gap-8 py-1 overflow-hidden">
         {/* La Copa del Káiser animada */}
         <KingCupVisual
           kingsDrawn={stats.kingsDrawn}
@@ -726,30 +1041,32 @@ export default function CuartoReyGame({
           cardsRemaining={stats.remaining}
           onDraw={handleDrawCard}
           isDrawing={isDrawing}
-          disabled={stats.isGameOver}
+          disabled={stats.isGameOver || pendingJokerChoices.length > 0}
         />
       </main>
 
-      {/* 4. Footer con Controles y Ayuda */}
+      {/* 4. Footer con Control de Reinicio y Resumen Rápido */}
       <footer className="w-full py-1.5 flex items-center justify-between border-t border-stone-800/80 shrink-0 text-xs text-stone-400">
         <button
-          onClick={() => {
-            if (window.confirm('¿Deseas reiniciar la baraja y vaciar la Copa del Káiser?')) {
-              handleResetGame();
-            }
-          }}
-          className="text-stone-400 hover:text-red-400 font-bold transition flex items-center gap-1 cursor-pointer"
+          onClick={() => setShowResetConfirm(true)}
+          className="text-stone-300 hover:text-red-400 font-bold transition flex items-center gap-1.5 cursor-pointer"
         >
           <span>🔄</span>
-          <span>Reiniciar Mazo</span>
+          <span>Reiniciar Partida</span>
         </button>
 
-        <button
-          onClick={() => setShowCheatSheet(true)}
-          className="text-amber-400 hover:text-amber-300 font-bold underline cursor-pointer"
-        >
-          Ver Tabla de Reglas
-        </button>
+        {stats.isGameOver ? (
+          <button
+            onClick={() => setShowClimaxModal(true)}
+            className="text-red-400 hover:text-red-300 font-bold underline cursor-pointer"
+          >
+            Ver Resumen Final
+          </button>
+        ) : (
+          <span className="text-[11px] text-stone-500 font-medium">
+            {stats.discards} {stats.discards === 1 ? 'carta jugada' : 'cartas jugadas'}
+          </span>
+        )}
       </footer>
 
       {/* Modal de Revelación de Carta con Giro 3D */}
@@ -758,7 +1075,65 @@ export default function CuartoReyGame({
           card={revealedCard}
           activePlayer={activePlayer}
           onClose={handleCloseCard}
+          onRerollMinigame={revealedCard.minigamePrompt ? handleRerollMinigame : undefined}
         />
+      )}
+
+      {/* Modal de Selección de 1 de 3 Jokers tras destapar Reyes 1 al 3 */}
+      {!revealedCard && pendingJokerChoices.length > 0 && !stats.isGameOver && (
+        <JokerChoiceModal
+          choices={pendingJokerChoices}
+          kingNumber={stats.kingsDrawn}
+          activePlayer={activePlayer}
+          onSelect={handleSelectJoker}
+        />
+      )}
+
+      {/* Modal de Consulta de Jokers Activos */}
+      {showActiveJokersModal && (
+        <ActiveJokersModal
+          activeJokers={activeJokers}
+          onClose={() => setShowActiveJokersModal(false)}
+        />
+      )}
+
+      {/* Modal de Confirmación de Reinicio In-App (reemplaza window.confirm) */}
+      {showResetConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setShowResetConfirm(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#161214] border-2 border-amber-500/50 rounded-3xl p-5 shadow-2xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-4xl block mb-2">🔄👑</span>
+            <h3 className="font-display font-black text-lg text-white uppercase tracking-wide">
+              ¿Reiniciar Cuarto Rey?
+            </h3>
+            <p className="text-xs text-stone-300 mt-2 leading-relaxed">
+              Se rebarajarán las 52 cartas, se vaciará la Copa del Káiser y se limpiarán los Jokers activos de esta partida.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={handleResetGame}
+                className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:brightness-110 active:scale-95 text-white font-display font-black text-xs uppercase tracking-wider shadow-lg transition cursor-pointer"
+              >
+                Sí, reiniciar baraja y copa
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowResetConfirm(false)}
+                className="w-full py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 active:scale-95 text-stone-300 font-bold text-xs border border-stone-700/80 transition cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Modal de Clímax Épico del 4.º Rey (Paso 4) */}
@@ -771,7 +1146,7 @@ export default function CuartoReyGame({
         />
       )}
 
-      {/* Modal de Tabla de Reglas (Cheat Sheet de Cartas) */}
+      {/* Modal de Tabla de Reglas (Cheat Sheet Unificada: Jokers + 13 Cartas) */}
       {showCheatSheet && (
         <div
           role="dialog"
@@ -799,6 +1174,24 @@ export default function CuartoReyGame({
             </div>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-1">
+              {/* Regla destacada de Jokers */}
+              <div className="bg-purple-950/35 border border-purple-500/40 rounded-xl p-2.5 flex items-start gap-2.5 text-xs">
+                <span className="text-2xl p-1 bg-purple-950/80 rounded-lg shrink-0">
+                  {JOKER_RULE.icon}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <strong className="text-purple-200 font-black">
+                      {JOKER_RULE.title}
+                    </strong>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 font-semibold">
+                      {JOKER_RULE.badge}
+                    </span>
+                  </div>
+                  <p className="text-stone-300 mt-0.5 leading-snug">{JOKER_RULE.description}</p>
+                </div>
+              </div>
+
               {Object.values(CARD_RULES).map((r) => (
                 <div
                   key={r.value}
@@ -812,9 +1205,14 @@ export default function CuartoReyGame({
                       <strong className="text-amber-300 font-black">
                         {r.label}: {r.title}
                       </strong>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-stone-300 font-semibold">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-stone-300 font-semibold">
                         {r.badge}
                       </span>
+                      {MINIGAME_CARD_MAP[r.value] && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                          🎲 Con tarjetas
+                        </span>
+                      )}
                     </div>
                     <p className="text-stone-300 mt-0.5 leading-snug">{r.description}</p>
                   </div>

@@ -23,9 +23,6 @@ export default function FreePlaySelector({ onSelectGameType, activePlayer }) {
                 alt={avatar.name}
                 className="w-11 h-11 sm:w-12 sm:h-12 object-contain rounded-xl bg-[#0c0a0b] p-0.5 border-2 border-amber-400/80 shadow-md"
               />
-              <span className="absolute -bottom-1 -right-1 text-xs">
-                {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
-              </span>
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">

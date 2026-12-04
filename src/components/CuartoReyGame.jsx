@@ -1020,9 +1020,6 @@ function FourthKingClimaxModal({
               <span className="font-display font-black text-lg sm:text-xl text-white truncate">
                 {victimPlayer?.name}
               </span>
-              <span className="text-sm">
-                {victimPlayer?.gender === 'mujer' ? '👩' : victimPlayer?.gender === 'hombre' ? '👨' : '🧑'}
-              </span>
             </div>
             <p className="text-xs text-stone-300 mt-0.5 leading-tight">
               Debes tomarte la copa central <strong>completa al seco</strong> sin parar.
@@ -1138,7 +1135,7 @@ export default function CuartoReyGame({
   const activePlayer =
     players.length > 0
       ? players[currentPlayerIndex % players.length]
-      : { name: 'Jugador 1', gender: 'hombre', animal: 'perro' };
+      : { name: 'Jugador 1', animal: 'perro' };
   const nextPlayer =
     players.length > 1
       ? players[(currentPlayerIndex + 1) % players.length]
@@ -1422,9 +1419,6 @@ export default function CuartoReyGame({
                 <div className="flex items-center gap-1.5">
                   <span className="font-display font-black text-sm sm:text-base text-white truncate">
                     {activePlayer.name}
-                  </span>
-                  <span className="text-xs">
-                    {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
                   </span>
                 </div>
               </div>

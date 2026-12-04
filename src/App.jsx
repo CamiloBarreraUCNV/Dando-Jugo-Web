@@ -10,7 +10,7 @@ import SessionRecoveryModal from './components/SessionRecoveryModal';
 import EmptyDeckModal from './components/EmptyDeckModal';
 import FreePlaySelector from './components/FreePlaySelector';
 import CategoryDeckView from './components/CategoryDeckView';
-import { AgeWarning, BrandFrame, ModalLayer, useAgeDeclaration } from './components/BrandUI';
+import { AgeWarning, BrandFrame, ModalLayer, ModalSuppressProvider, useAgeDeclaration } from './components/BrandUI';
 import { GameBrief, GameConfiguration, GamePicker, GameRules, games } from './components/GamePreparation';
 import { INTENSITY_LEVELS } from './utils/verdadRetoData';
 import './brand.css';
@@ -27,6 +27,7 @@ import {
   SAVED_GAME_LABELS,
   createInitialLifecycleState,
   gameLifecycleReducer,
+  minimumPlayersForGame,
 } from './utils/gameLifecycle';
 import {
   loadTableState,
@@ -388,13 +389,6 @@ export default function App() {
     const otherPlayers = players.filter((p) => p.id !== playerInTurn.id);
     if (otherPlayers.length === 0) return null;
 
-    if (fullText.includes('sexo contrario')) {
-      const opposites = otherPlayers.filter((p) => p.gender !== playerInTurn.gender);
-      if (opposites.length > 0) {
-        return opposites[Math.floor(Math.random() * opposites.length)];
-      }
-    }
-
     return otherPlayers[Math.floor(Math.random() * otherPlayers.length)];
   };
 
@@ -622,10 +616,11 @@ export default function App() {
         hasActiveSession={hasActiveSession}
         onResetSession={isPlaying ? finishGame : hasActiveSession ? handleResetSession : null}
         players={players}
-        onUpdatePlayers={screen === 'caballos' ? setPlayers : null}
-        allowAddPlayers={caballosPhase !== 'racing'}
+        onUpdatePlayers={setPlayers}
+        allowAddPlayers={!(screen === 'caballos' && caballosPhase === 'racing')}
         addBlockedReason="La carrera está en curso. Puedes añadir jugadores al preparar la próxima."
-        minPlayers={1} />
+        minPlayers={isPlaying ? minimumPlayersForGame(screen) : 1}
+        allowBelowMin={screen === 'caballos' || !isPlaying} />
     </ModalLayer>
   );
 
@@ -720,7 +715,9 @@ export default function App() {
           <span className="brand-muted">Mesa · {players.length} jugadores</span>
         </div>
       )}
-      {isPlaying && !paused && <section className="brand-legacy brand-live-game" key={sessionId}>
+      {isPlaying && (
+        <ModalSuppressProvider suppressed={paused}>
+          <section className="brand-legacy brand-live-game" key={sessionId} hidden={paused} aria-hidden={paused || undefined}>
       {/* 2.6 Pantalla Oficial de Cuarto Rey */}
       {screen === 'cuarto_rey' && (
         <CuartoReyGame
@@ -749,6 +746,7 @@ export default function App() {
           onBack={openPause}
           onOpenSettings={openGameSettings}
           onRacePhaseChange={setCaballosPhase}
+          isPaused={paused}
         />
       )}
 
@@ -768,6 +766,7 @@ export default function App() {
           onFinish={finishGame}
           onBack={openPause}
           onOpenSettings={openGameSettings}
+          isPaused={paused}
         />
       )}
 
@@ -790,9 +789,6 @@ export default function App() {
               <div className="flex items-center gap-1.5">
                 <span className="text-xl font-display font-black tracking-wide break-words min-w-0">
                   {activePlayer.name}
-                </span>
-                <span className="text-xs">
-                  {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
                 </span>
               </div>
               <span className="round-muted text-xs font-semibold block">
@@ -854,9 +850,6 @@ export default function App() {
                     <div className="flex items-center gap-1.5">
                       <span className="text-2xl font-display font-black tracking-wide break-words min-w-0">
                         {activePlayer.name}
-                      </span>
-                      <span className="text-sm">
-                        {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
                       </span>
                     </div>
                     <span className="round-accent text-xs font-bold block">
@@ -943,7 +936,9 @@ export default function App() {
         </div>
       )}
 
-      </section>}
+      </section>
+        </ModalSuppressProvider>
+      )}
 
       {currentCard && isPlaying && !paused && (
         <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta del turno" onCancel={openPause}>

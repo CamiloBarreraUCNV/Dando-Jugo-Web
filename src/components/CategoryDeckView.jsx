@@ -81,9 +81,6 @@ export default function CategoryDeckView({
                 <span className="text-2xl sm:text-3xl font-display font-black text-amber-400 tracking-wide">
                   {activePlayer.name}
                 </span>
-                <span className="text-base">
-                  {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
-                </span>
               </div>
               <span className="text-xs text-amber-300 font-bold block">
                 {avatar.name} • <span className="text-stone-400 italic font-normal">"{avatar.phrase}"</span>

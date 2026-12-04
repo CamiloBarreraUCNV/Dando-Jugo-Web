@@ -17,13 +17,16 @@ beforeEach(() => {
   };
 });
 
-test('round-trips a mixed roster without assigning gender to new players', () => {
+test('strips legacy gender and round-trips roster without gender', () => {
   const players = [
     { id: 'first', name: 'Ana', animal: 'gato', gender: 'mujer' },
     { id: 'second', name: 'Beto', animal: 'oso' },
   ];
   saveTableState({ players });
-  assert.deepEqual(loadTableState().players, players);
+  assert.deepEqual(loadTableState().players, [
+    { id: 'first', name: 'Ana', animal: 'gato' },
+    { id: 'second', name: 'Beto', animal: 'oso' },
+  ]);
 });
 
 test('recovers a saved solo race while preserving the two-player minimum for the reel', () => {

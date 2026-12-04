@@ -126,13 +126,14 @@ export default function TriviaBombaGame({
   onBack,
   onFinish,
   onOpenSettings,
+  isPaused = false,
 }) {
   const effectivePlayers =
     players && players.length >= 2
       ? players
       : [
-          { id: '1', name: 'Jugador 1', gender: 'hombre', animal: 'perro' },
-          { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
+          { id: '1', name: 'Jugador 1', animal: 'perro' },
+          { id: '2', name: 'Jugador 2', animal: 'gato' },
         ];
 
   const [savedSlice] = useState(() => loadGameSessionSlice('trivia_bomba'));
@@ -179,6 +180,7 @@ export default function TriviaBombaGame({
   const feedbackTimerRef = useRef(null);
   const flashTimerRef = useRef(null);
   const answeringRef = useRef(false);
+  const wasRunningBeforePauseRef = useRef(false);
 
   const clearAllTimers = () => {
     if (timerRef.current) {
@@ -209,6 +211,26 @@ export default function TriviaBombaGame({
     manager.setPlayers(effectivePlayers);
     setGameState(manager.getSnapshot());
   }, [effectivePlayers]);
+
+  // Pausar y reanudar la mecha cuando el menú de pausa/configuración está abierto
+  useEffect(() => {
+    if (isPaused) {
+      if (timerRef.current !== null) {
+        wasRunningBeforePauseRef.current = true;
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    } else if (
+      wasRunningBeforePauseRef.current &&
+      manager.status === 'running' &&
+      !awaitingHandoff &&
+      !isPausedByReload &&
+      timerRef.current === null
+    ) {
+      wasRunningBeforePauseRef.current = false;
+      startInvisibleTimer();
+    }
+  }, [isPaused, awaitingHandoff, isPausedByReload]);
 
   // Limpiar temporizadores al desmontar
   useEffect(() => {
@@ -280,6 +302,7 @@ export default function TriviaBombaGame({
     if (manager.status === 'running') return;
     clearAllTimers();
     answeringRef.current = false;
+    wasRunningBeforePauseRef.current = false;
     soundManager.playFuseSizzle();
     soundManager.playTimerStart();
     manager.startRound();
@@ -298,6 +321,7 @@ export default function TriviaBombaGame({
   const handleResetGame = () => {
     clearAllTimers();
     answeringRef.current = false;
+    wasRunningBeforePauseRef.current = false;
     soundManager.playTick(500);
     manager.reset();
     setIsPausedByReload(false);
@@ -676,7 +700,7 @@ export default function TriviaBombaGame({
                     {gameState.victimPlayer?.name}
                   </span>
                   <span className="text-[10px] text-stone-400 font-medium">
-                    {gameState.victimPlayer?.gender === 'mujer' ? '👩 Jugadora' : '👨 Jugador'}
+                    👤 Jugador
                   </span>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Moon, Music2, Settings } from 'lucide-react';
 import horizontalLogo from '../../assets/frontend-references/logo horizontal.png';
 import warningIcon from '../../assets/frontend-references/precaucion.png';
@@ -98,17 +98,34 @@ export function AgeWarning({ onAccept }) {
   );
 }
 
+const ModalSuppressContext = createContext(false);
+
+export function ModalSuppressProvider({ suppressed = false, children }) {
+  return (
+    <ModalSuppressContext.Provider value={suppressed}>
+      {children}
+    </ModalSuppressContext.Provider>
+  );
+}
+
 export function ModalLayer({ label, labelledBy, onCancel, className = '', children }) {
   const ref = useRef(null);
+  const suppressed = useContext(ModalSuppressContext);
+
   useLayoutEffect(() => {
     const dialog = ref.current;
+    if (!dialog) return;
+    if (suppressed) {
+      if (dialog.open) dialog.close();
+      return;
+    }
     const previousFocus = document.activeElement;
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
     return () => {
-      dialog.close();
+      if (dialog.open) dialog.close();
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
-  }, []);
+  }, [suppressed]);
 
   return (
     <dialog ref={ref} className={`brand-dialog ${className}`} aria-label={label} aria-labelledby={labelledBy}

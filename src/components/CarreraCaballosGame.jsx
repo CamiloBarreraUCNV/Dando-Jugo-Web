@@ -111,11 +111,12 @@ function HurdleRevealModal({ hurdle, onClose }) {
  * Modal de Gran Podio y Celebración de Ganador (Paso 3)
  */
 function WinnerCelebrationModal({ winner, results, onClose, onReset, onFinish }) {
-  if (!winner || !results) return null;
-
   useEffect(() => {
+    if (!winner || !results) return;
     soundManager.playRaceVictory();
-  }, []);
+  }, [winner, results]);
+
+  if (!winner || !results) return null;
 
   return (
     <ModalLayer className="brand-dialog-cover brand-legacy" label="Resultado de la carrera" onCancel={onClose}>
@@ -237,6 +238,7 @@ export default function CarreraCaballosGame({
   onFinish,
   onOpenSettings,
   onRacePhaseChange = null,
+  isPaused = false,
 }) {
   const effectivePlayers = players;
 
@@ -437,9 +439,11 @@ export default function CarreraCaballosGame({
   useEffect(() => {
     if (
       autoRun &&
+      !isPaused &&
       phase === 'racing' &&
       !activeHurdleModal &&
       !showWinnerModal &&
+      !pendingJokerTarget &&
       pendingJokerChoices.length === 0
     ) {
       autoRunTimerRef.current = setInterval(() => {
@@ -457,7 +461,7 @@ export default function CarreraCaballosGame({
         clearInterval(autoRunTimerRef.current);
       }
     };
-  }, [autoRun, phase, autoRunSpeed, activeHurdleModal, showWinnerModal]);
+  }, [autoRun, isPaused, phase, autoRunSpeed, activeHurdleModal, showWinnerModal, pendingJokerTarget, pendingJokerChoices.length]);
 
   // Detener autorun si la carrera termina
   useEffect(() => {

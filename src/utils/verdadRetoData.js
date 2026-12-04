@@ -417,21 +417,14 @@ export class VerdadRetoDeckManager {
   /**
    * Selecciona un jugador cómplice/víctima distinto al jugador en turno
    */
-  selectTargetPlayer(activePlayer, allPlayers = [], preferOppositeGender = false) {
+  selectTargetPlayer(activePlayer, allPlayers = []) {
     if (!allPlayers || allPlayers.length <= 1) {
-      return { name: 'otro jugador', gender: 'hombre', animal: 'gato' };
+      return { name: 'otro jugador', animal: 'gato' };
     }
 
     const candidates = allPlayers.filter((p) => p.id !== activePlayer?.id);
     if (candidates.length === 0) {
-      return { name: 'otro jugador', gender: 'hombre', animal: 'gato' };
-    }
-
-    if (preferOppositeGender && activePlayer?.gender) {
-      const opposites = candidates.filter((p) => p.gender !== activePlayer.gender);
-      if (opposites.length > 0) {
-        return opposites[Math.floor(Math.random() * opposites.length)];
-      }
+      return { name: 'otro jugador', animal: 'gato' };
     }
 
     return candidates[Math.floor(Math.random() * candidates.length)];

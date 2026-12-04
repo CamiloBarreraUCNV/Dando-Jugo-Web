@@ -273,7 +273,7 @@ export default function VerdadRetoGame({
   const activePlayer =
     players.length > 0
       ? players[currentPlayerIndex % players.length]
-      : { name: 'Jugador 1', gender: 'hombre', animal: 'perro' };
+      : { name: 'Jugador 1', animal: 'perro' };
   const nextPlayer =
     players.length > 1
       ? players[(currentPlayerIndex + 1) % players.length]
@@ -416,9 +416,6 @@ export default function VerdadRetoGame({
             <div className="flex items-center gap-1.5">
               <span className="font-display font-black text-sm sm:text-base text-white truncate">
                 {activePlayer.name}
-              </span>
-              <span className="text-xs">
-                {activePlayer.gender === 'mujer' ? '👩' : activePlayer.gender === 'hombre' ? '👨' : '🧑'}
               </span>
             </div>
           </div>

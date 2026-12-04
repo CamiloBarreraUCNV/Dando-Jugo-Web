@@ -96,8 +96,8 @@ export class TriviaBombaManager {
       options.players && options.players.length >= 2
         ? options.players
         : [
-            { id: '1', name: 'Jugador 1', gender: 'hombre', animal: 'perro' },
-            { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
+            { id: '1', name: 'Jugador 1', animal: 'perro' },
+            { id: '2', name: 'Jugador 2', animal: 'gato' },
           ];
 
     this.minDuration = options.minDuration || 45; // Segundos mínimos

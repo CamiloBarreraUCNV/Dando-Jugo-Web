@@ -99,6 +99,7 @@ export default function SettingsModal({
   allowAddPlayers = true,
   addBlockedReason = '',
   minPlayers = 1,
+  allowBelowMin = false,
 }) {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [managingPlayers, setManagingPlayers] = useState(false);
@@ -160,6 +161,10 @@ export default function SettingsModal({
 
   const handleRemovePlayer = (playerToRemove) => {
     if (!onUpdatePlayers) return;
+    if (!allowBelowMin && players.length <= minPlayers) {
+      setPlayerError(`Se requieren al menos ${minPlayers} ${minPlayers === 1 ? 'persona' : 'personas'} en este juego.`);
+      return;
+    }
     soundManager.playTick(500);
     const nextList = players.filter((p) =>
       playerToRemove.id ? p.id !== playerToRemove.id : p.name !== playerToRemove.name
@@ -340,8 +345,9 @@ export default function SettingsModal({
                             <button
                               type="button"
                               aria-label={`Quitar a ${p.name}`}
+                              disabled={!allowBelowMin && players.length <= minPlayers}
                               onClick={() => handleRemovePlayer(p)}
-                              className="px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-200 font-bold text-[10px] uppercase cursor-pointer shrink-0"
+                              className="px-2 py-0.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 disabled:opacity-40 disabled:cursor-not-allowed border border-rose-500/40 text-rose-200 font-bold text-[10px] uppercase cursor-pointer shrink-0"
                             >
                               Quitar
                             </button>
@@ -354,7 +360,11 @@ export default function SettingsModal({
                   {players.length <= minPlayers && (
                     <p className="text-[10px] text-amber-300/90 leading-snug">
                       Mínimo: {minPlayers} {minPlayers === 1 ? 'persona' : 'personas'}.
-                      {allowAddPlayers ? ' Completa la mesa para largar la carrera.' : ' Si bajas del mínimo, la carrera finalizará al reanudar.'}
+                      {!allowAddPlayers
+                        ? ' Si bajas del mínimo, la partida finalizará al reanudar.'
+                        : allowBelowMin
+                        ? ' Completa la mesa para comenzar.'
+                        : ' No puedes quitar más jugadores durante esta partida.'}
                     </p>
                   )}
 

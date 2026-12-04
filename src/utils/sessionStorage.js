@@ -193,7 +193,6 @@ function sanitizePlayers(rawPlayers) {
     .map((p, idx) => ({
       id: typeof p.id === 'string' || typeof p.id === 'number' ? String(p.id) : `player_${idx + 1}`,
       name: p.name.trim(),
-      ...(['hombre', 'mujer', 'otro'].includes(p.gender) ? { gender: p.gender } : {}),
       animal: typeof p.animal === 'string' && p.animal.trim() ? p.animal : 'perro',
     }));
 }

@@ -139,6 +139,7 @@ export default function App() {
   const [showRules, setShowRules] = useState(false);
   const [showModeModal, setShowModeModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [caballosPhase, setCaballosPhase] = useState('betting');
 
   const skipNextSessionSaveRef = useRef(false);
   const isFirstTableEffectRef = useRef(true);
@@ -601,6 +602,7 @@ export default function App() {
           players={players}
           onBack={() => setScreen('other_games')}
           onOpenSettings={() => setShowSettingsModal(true)}
+          onRacePhaseChange={setCaballosPhase}
         />
       )}
 
@@ -921,6 +923,11 @@ export default function App() {
         onToggleKeepScreenOn={handleToggleKeepScreenOn}
         hasActiveSession={hasActiveSession}
         onResetSession={handleResetSession}
+        players={players}
+        onUpdatePlayers={setPlayers}
+        allowAddPlayers={!(screen === 'caballos' && caballosPhase === 'racing')}
+        addBlockedReason="No se pueden añadir jugadores mientras la carrera está en curso (incorporación justa). Podrás sumarlos al iniciar una nueva carrera."
+        minPlayers={screen === 'caballos' || screen === 'trivia_bomba' ? 1 : 2}
       />
 
       {/* Modal de Recuperación / Reinicio Explicado por Sesión Incompatible */}

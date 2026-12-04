@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { ModalLayer } from './BrandUI';
 import {
   CuartoReyDeckManager,
@@ -123,34 +123,37 @@ function KingCupVisual({ kingsDrawn, cupLevel, isGameOver }) {
 function CardDeckStack({ cardsRemaining, onDraw, isDrawing, disabled }) {
   return (
     <div className="relative flex flex-col items-center justify-center my-2">
-      <div
-        className="relative group cursor-pointer"
-        onClick={!disabled && !isDrawing ? onDraw : undefined}
+      <button
+        className="relative group cursor-pointer rounded-2xl"
+        type="button"
+        disabled={disabled || isDrawing}
+        aria-label="Destapar carta"
+        onClick={onDraw}
       >
         {cardsRemaining > 3 && (
-          <div className="absolute -inset-1 translate-x-2 translate-y-2 bg-[#120e10] border border-amber-900/40 rounded-2xl shadow-md rotate-3" />
+          <span className="absolute -inset-1 translate-x-2 translate-y-2 bg-[#120e10] border border-amber-900/40 rounded-2xl shadow-md rotate-3" />
         )}
         {cardsRemaining > 2 && (
-          <div className="absolute -inset-1 -translate-x-1.5 translate-y-1.5 bg-[#171214] border border-amber-900/50 rounded-2xl shadow-lg -rotate-2" />
+          <span className="absolute -inset-1 -translate-x-1.5 translate-y-1.5 bg-[#171214] border border-amber-900/50 rounded-2xl shadow-lg -rotate-2" />
         )}
         {cardsRemaining > 1 && (
-          <div className="absolute -inset-0.5 translate-x-1 translate-y-1 bg-[#1e171b] border border-amber-800/60 rounded-2xl shadow-lg rotate-1" />
+          <span className="absolute -inset-0.5 translate-x-1 translate-y-1 bg-[#1e171b] border border-amber-800/60 rounded-2xl shadow-lg rotate-1" />
         )}
 
         {/* Carta Superior del Mazo */}
-        <div
+        <span
           className={`relative w-40 sm:w-48 h-56 sm:h-64 rounded-2xl p-3 border-2 border-amber-500/70 bg-gradient-to-br from-amber-950 via-[#1b1418] to-stone-950 shadow-2xl flex flex-col items-center justify-between transition-all duration-200 ${
             disabled
               ? 'opacity-60 cursor-not-allowed'
               : 'hover:scale-105 active:scale-95 hover:border-amber-400 shadow-amber-500/15'
           }`}
         >
-          <div className="w-full flex items-center justify-between text-amber-500/60 text-xs font-serif font-black">
+          <span className="w-full flex items-center justify-between text-amber-500/60 text-xs font-serif font-black">
             <span>♠ ♥</span>
             <span>♦ ♣</span>
-          </div>
+          </span>
 
-          <div className="flex flex-col items-center justify-center text-center">
+          <span className="flex flex-col items-center justify-center text-center">
             <img
               src={logoImg}
               alt="Dando Jugo"
@@ -162,15 +165,15 @@ function CardDeckStack({ cardsRemaining, onDraw, isDrawing, disabled }) {
             <span className="text-[10px] text-amber-200/60 font-sans mt-0.5">
               {disabled ? 'Partida Finalizada' : '¡Toca para destapar!'}
             </span>
-          </div>
+          </span>
 
-          <div className="w-full text-center border-t border-amber-900/50 pt-1.5">
+          <span className="w-full text-center border-t border-amber-900/50 pt-1.5">
             <span className="text-[11px] font-bold text-amber-300/80">
               🃏 {cardsRemaining} cartas restantes
             </span>
-          </div>
-        </div>
-      </div>
+          </span>
+        </span>
+      </button>
     </div>
   );
 }
@@ -1145,6 +1148,9 @@ export default function CuartoReyGame({
   const activePlayerEffects = deckManager.abilitiesEngine.getActiveEffectsForPlayer(activePlayer.name);
 
   const actionLockRef = useRef(false);
+  useLayoutEffect(() => {
+    actionLockRef.current = false;
+  }, [revealedCard, pendingJokerChoices, pendingAbilityOffer]);
 
   // Avanza exactamente 1 turno, entrega habilidades pendientes de Comodín (P04) y actualiza efectos de ronda
   const advanceTurn = () => {
@@ -1192,9 +1198,10 @@ export default function CuartoReyGame({
       }
       setRevealedCard(card);
       setStats(deckManager.getStats());
+    } else {
+      actionLockRef.current = false;
     }
     setIsDrawing(false);
-    actionLockRef.current = false;
   };
 
   // Pedir otra sugerencia de minijuegos.json para cartas 5, 6 o 9 sin alterar mazo ni Reyes
@@ -1246,7 +1253,6 @@ export default function CuartoReyGame({
     } else {
       advanceTurn();
     }
-    actionLockRef.current = false;
   };
 
   // Resolver la elección de 1 entre 3 Jokers y volver al flujo normal sin alterar conteos
@@ -1260,8 +1266,9 @@ export default function CuartoReyGame({
       setPendingJokerChoices([]);
       setStats(deckManager.getStats());
       advanceTurn();
+    } else {
+      actionLockRef.current = false;
     }
-    actionLockRef.current = false;
   };
 
   // Resolver oferta de Habilidad (equipar, reemplazar o saltar) y avanzar turno
@@ -1274,8 +1281,9 @@ export default function CuartoReyGame({
       setPendingAbilityOffer(null);
       setStats(deckManager.getStats());
       advanceTurn();
+    } else {
+      actionLockRef.current = false;
     }
-    actionLockRef.current = false;
   };
 
   // Usar una habilidad personal (D-06, 1 solo uso, después de los Jokers) sobre la carta activa

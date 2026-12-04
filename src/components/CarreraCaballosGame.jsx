@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { ModalLayer } from './BrandUI';
 import {
   CaballosRaceManager,
@@ -288,6 +288,10 @@ export default function CarreraCaballosGame({
     setHurdles(manager.hurdles.map((h) => ({ ...h })));
   };
   const [lastEvent, setLastEvent] = useState(() => savedSlice?.lastEvent || null);
+  const drawInProgress = useRef(false);
+  useLayoutEffect(() => {
+    drawInProgress.current = false;
+  }, [lastEvent]);
   // autoRun es efímero: siempre inicia en false al recargar
   const [autoRun, setAutoRun] = useState(false);
   const [autoRunSpeed] = useState(1300); // ms entre cartas
@@ -522,7 +526,8 @@ export default function CarreraCaballosGame({
 
   // Destapar la siguiente carta
   const handleDrawCard = () => {
-    if (phase !== 'racing' || pendingJokerChoices.length > 0) return;
+    if (phase !== 'racing' || activeHurdleModal || manager.pendingJokerTarget || drawInProgress.current) return;
+    drawInProgress.current = true;
 
     soundManager.playHorseGallop(); // 🏇 Cascos de galope al avanzar
     const event = manager.drawNextCard();
@@ -1275,7 +1280,9 @@ export default function CarreraCaballosGame({
             {phase === 'racing' ? (
               <>
                 <button
-                  onClick={handleDrawCard}
+                  onClick={(event) => {
+                    if (event.detail <= 1) handleDrawCard();
+                  }}
                   className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 active:scale-95 text-stone-950 font-black text-sm border border-amber-300 shadow-md shadow-amber-500/20 transition cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <span>🃏</span>

@@ -18,7 +18,7 @@ import {
   pickWeightedCandidates,
   createInitialTableModifierState,
   resolveTableModifiers,
-} from './jokersAbilitiesEngine';
+} from './jokersAbilitiesEngine.js';
 
 // Jokers exclusivos de Carrera de Caballos (sin M01, M02 ni M04; suma C01 y C02)
 const EXCLUDED_CABALLOS_JOKER_IDS = new Set(['M01', 'M02', 'M04']);
@@ -330,9 +330,8 @@ export class CaballosRaceManager {
    * Resuelve la elección de 1 entre 3 Jokers al cruzar un hito x/3 (sin alterar mazo ni posiciones)
    */
   selectJoker(jokerId, chosenBy = null) {
-    const fromPending = this.pendingJokerChoices.find((j) => j.id === jokerId);
-    const baseJoker = fromPending || CABALLOS_JOKER_BY_ID.get(jokerId);
-    if (!baseJoker) return null;
+    const baseJoker = this.pendingJokerTarget;
+    if (this.phase !== 'racing' || !baseJoker || baseJoker.id !== jokerId) return null;
 
     const alreadyActive = this.activeJokers.some((j) => j.id === baseJoker.id);
     const resolved = {
@@ -380,6 +379,7 @@ export class CaballosRaceManager {
       this.winner = null;
       this.results = null;
       this.pendingJokerChoices = [];
+      this.pendingJokerTarget = null;
       this.pendingJokerMilestone = null;
       this.history.push({
         type: 'ended_low_players',

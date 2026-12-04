@@ -22,7 +22,7 @@ const visibleGames = [
     screen: 'cuarto_rey', name: 'Cuarto Rey', summary: 'Cada carta cambia la mesa. El cuarto rey cierra la partida.',
     objective: 'Resolver las reglas de la baraja hasta encontrar el cuarto rey.',
     setup: 'Usen el mazo y la copa virtual. Consulten la tabla de reglas desde el propio juego.',
-    rules: ['Destapa una carta en tu turno y sigue su dinámica.', 'Con cada uno de los tres primeros reyes avanza la copa y quien sacó la carta elige un joker para la mesa entre tres opciones.', 'Después de resolver la carta o elegir el joker, sigue la próxima persona.'],
+    rules: ['Destapa una carta en tu turno y sigue su dinámica.', 'Con cada uno de los tres primeros reyes avanza la copa y puedes elegir un joker para la mesa. Los jokers modifican los sorbos.', 'Las cartas de habilidad ofrecen poderes personales de un uso. Puedes equipar una opción o pasar.', 'Después de resolver la carta o la elección, sigue la próxima persona.'],
     ending: 'El cuarto rey cierra la partida. La copa puede resolverse de forma simbólica.',
   },
   {
@@ -35,8 +35,8 @@ const visibleGames = [
   {
     screen: 'caballos', name: 'Carrera de Caballos', summary: 'Elige tu caballo y sigue la carrera carta a carta.',
     objective: 'Elegir un caballo y ver quién cruza primero la meta.',
-    setup: 'En el juego, cada persona elige un caballo y registra su apuesta antes de largar. Acuerden cómo representarla sin alcohol si así lo prefieren.',
-    rules: ['Una vez registradas las apuestas, larguen la carrera y destapen una carta a la vez.', 'Las cartas hacen avanzar a los caballos según su palo. Las cartas laterales de las vallas pueden hacer retroceder a un caballo.'],
+    setup: 'Antes de largar, elijan de 4 a 12 vallas. Cada persona elige un caballo y registra su apuesta, que puede ser simbólica.',
+    rules: ['Las cartas hacen avanzar a los caballos según su palo. Cuando todos superan una valla, se revela su carta y puede retroceder un caballo.', 'Cuando todos los caballos alcanzan los hitos de la pista, la ruleta sortea un joker que modifica la carrera.', 'La mesa puede retirar participantes durante la carrera. Los ingresos se hacen antes de largar o en el siguiente recorrido.'],
     ending: 'La carrera termina cuando un caballo cruza la meta. El juego muestra el ganador y el resultado de las apuestas.',
   },
 ].map((game) => {
@@ -177,7 +177,7 @@ export function GameBrief({ game, onConfigure, onBack }) {
 const startDetails = {
   cuarto_rey: 'La mesa está lista. Por ahora, este juego utiliza sus reglas predeterminadas.',
   trivia_bomba: 'La ronda comienza cuando la primera persona enciende la mecha desde el juego.',
-  caballos: 'Al empezar, entrarás a la Casa de Apuestas. Allí cada persona elige su caballo y registra su apuesta antes de largar la carrera.',
+  caballos: 'Al empezar, entrarás a la Casa de Apuestas. Allí eligen de 4 a 12 vallas y cada persona registra su caballo y su apuesta antes de largar.',
 };
 
 export function GameConfiguration({ game, mode, onModeChange, onStart, onBack, players }) {

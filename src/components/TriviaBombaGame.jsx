@@ -193,7 +193,6 @@ export default function TriviaBombaGame({
       clearTimeout(flashTimerRef.current);
       flashTimerRef.current = null;
     }
-    answeringRef.current = false;
   };
 
   const persistSlice = (overrides = {}) => {
@@ -254,6 +253,7 @@ export default function TriviaBombaGame({
 
   // Reanudar la mecha tras una recarga sin revelar el tiempo secreto
   const handleResumeRound = () => {
+    if (timerRef.current !== null) return;
     soundManager.playFuseSizzle();
     soundManager.playTimerStart();
     setIsPausedByReload(false);
@@ -262,6 +262,7 @@ export default function TriviaBombaGame({
 
   // Confirmar que el siguiente jugador está listo y reanudar el reloj
   const handleConfirmReady = () => {
+    if (timerRef.current !== null) return;
     soundManager.playFuseSizzle();
     soundManager.playTimerStart();
     setAwaitingHandoff(false);
@@ -276,7 +277,9 @@ export default function TriviaBombaGame({
 
   // Iniciar la ronda
   const handleStartRound = () => {
+    if (manager.status === 'running') return;
     clearAllTimers();
+    answeringRef.current = false;
     soundManager.playFuseSizzle();
     soundManager.playTimerStart();
     manager.startRound();
@@ -294,6 +297,7 @@ export default function TriviaBombaGame({
   // Detener y reiniciar
   const handleResetGame = () => {
     clearAllTimers();
+    answeringRef.current = false;
     soundManager.playTick(500);
     manager.reset();
     setIsPausedByReload(false);

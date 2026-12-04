@@ -10,6 +10,7 @@
  */
 
 import { sanitizePalette } from './palette.js';
+import { minimumPlayersForGame } from './gameLifecycle.js';
 
 export const STORAGE_VERSION = 1;
 export const TABLE_STORAGE_KEY = 'dando_jugo_table_v1';
@@ -192,7 +193,7 @@ function sanitizePlayers(rawPlayers) {
     .map((p, idx) => ({
       id: typeof p.id === 'string' || typeof p.id === 'number' ? String(p.id) : `player_${idx + 1}`,
       name: p.name.trim(),
-      gender: ['hombre', 'mujer', 'otro'].includes(p.gender) ? p.gender : 'hombre',
+      ...(['hombre', 'mujer', 'otro'].includes(p.gender) ? { gender: p.gender } : {}),
       animal: typeof p.animal === 'string' && p.animal.trim() ? p.animal : 'perro',
     }));
 }
@@ -486,7 +487,9 @@ export function loadSessionState(players = []) {
     };
   }
 
-  const defaultScreen = players.length >= 2 ? 'menu' : 'players';
+  const defaultScreen = players.length > 0 ? 'menu' : 'players';
+  const savedGame = PLAYABLE_SCREENS.includes(parsed.screen) ? parsed.screen : parsed.lastGameScreen;
+  const minimumPlayers = PLAYABLE_SCREENS.includes(savedGame) ? minimumPlayersForGame(savedGame) : 1;
   const details = [];
   let issueCode = null;
 
@@ -501,7 +504,7 @@ export function loadSessionState(players = []) {
   // 2. Validar pantalla
   let safeScreen = defaultScreen;
   if (typeof parsed.screen === 'string' && VALID_SCREENS.includes(parsed.screen)) {
-    if (players.length < 2 && parsed.screen !== 'players') {
+    if (players.length < minimumPlayers && parsed.screen !== 'players') {
       details.push('La sesión apuntaba a una partida activa, pero no hay suficientes jugadores en la mesa.');
       safeScreen = 'players';
       if (!issueCode) issueCode = 'INVALID_REFERENCES';

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalLayer } from './BrandUI';
 import {
   CaballosRaceManager,
   HORSES,
@@ -24,9 +25,8 @@ function HurdleRevealModal({ hurdle, onClose }) {
   const isRedCard = card.suit === 'corazones' || card.suit === 'diamantes';
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta de la carrera" onCancel={onClose}>
+      <div
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -96,13 +96,14 @@ function HurdleRevealModal({ hurdle, onClose }) {
         </button>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
 /**
  * Modal de Gran Podio y Celebración de Ganador (Paso 3)
  */
-function WinnerCelebrationModal({ winner, results, onClose, onReset }) {
+function WinnerCelebrationModal({ winner, results, onClose, onReset, onFinish }) {
   if (!winner || !results) return null;
 
   useEffect(() => {
@@ -110,9 +111,8 @@ function WinnerCelebrationModal({ winner, results, onClose, onReset }) {
   }, []);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Resultado de la carrera" onCancel={onClose}>
+      <div
       className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -197,6 +197,8 @@ function WinnerCelebrationModal({ winner, results, onClose, onReset }) {
           )}
         </div>
 
+        <button className="brand-button" onClick={onFinish}>Elegir otro juego</button>
+
         {/* Botonera de Salida y Reinicio */}
         <div className="flex items-center gap-2 pt-2 border-t border-stone-800">
           <button
@@ -214,6 +216,7 @@ function WinnerCelebrationModal({ winner, results, onClose, onReset }) {
         </div>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
@@ -224,6 +227,7 @@ function WinnerCelebrationModal({ winner, results, onClose, onReset }) {
 export default function CarreraCaballosGame({
   players = [],
   onBack,
+  onFinish,
   onOpenSettings,
 }) {
   // Asegurar lista mínima de jugadores para jugar
@@ -1024,6 +1028,7 @@ export default function CarreraCaballosGame({
           results={manager.results}
           onClose={() => setShowWinnerModal(false)}
           onReset={handleResetRace}
+          onFinish={onFinish}
         />
       )}
     </div>

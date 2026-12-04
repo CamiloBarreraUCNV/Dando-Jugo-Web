@@ -79,6 +79,7 @@ function getFallbackReto() {
 export default function PenaltyWheelModal({
   isOpen,
   onClose,
+  onOpenMenu,
   currentMode,
   initialResult = null,
   initialRetoDetalle = null,
@@ -91,6 +92,7 @@ export default function PenaltyWheelModal({
   const isOpenRef = useRef(isOpen);
   const spinRunIdRef = useRef(0);
   const spinInFlightRef = useRef(false);
+  const pendingStepRef = useRef(null);
   const resolvedRef = useRef(false);
 
   const [isSpinning, setIsSpinning] = useState(false);
@@ -157,14 +159,14 @@ export default function PenaltyWheelModal({
       }
     }
 
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !spinInFlightRef.current) handleConfirmClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       spinRunIdRef.current += 1;
       spinInFlightRef.current = false;
-      window.removeEventListener('keydown', handleKeyDown);
+      if (pendingStepRef.current) {
+        clearTimeout(pendingStepRef.current.timer);
+        pendingStepRef.current.resolve();
+        pendingStepRef.current = null;
+      }
     };
   }, [isOpen, slices, initialResult, initialRetoDetalle]);
 
@@ -181,7 +183,13 @@ export default function PenaltyWheelModal({
     }
   };
 
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const wait = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingStepRef.current = null;
+      resolve();
+    }, ms);
+    pendingStepRef.current = { timer, resolve };
+  });
 
   const spinPenalty = async () => {
     if (isSpinning || spinInFlightRef.current || !isOpenRef.current) return;
@@ -225,7 +233,9 @@ export default function PenaltyWheelModal({
         }
       }
 
-      const totalSteps = 16;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const totalSteps = reducedMotion ? 0 : 16;
+      if (reducedMotion) paintCell(cell0, targetSlice);
       let currentPos = 0;
 
       for (let step = 0; step < totalSteps; step++) {
@@ -265,7 +275,7 @@ export default function PenaltyWheelModal({
 
       if (targetSlice.id === 'nada') {
         soundManager.playFanfare();
-        confetti({
+        if (!reducedMotion) confetti({
           particleCount: 75,
           spread: 60,
           origin: { y: 0.6 },
@@ -310,6 +320,7 @@ export default function PenaltyWheelModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="relative w-full max-w-sm sm:max-w-md bg-[#161214] border-2 border-red-900/60 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col items-center text-center max-h-[92vh] overflow-y-auto custom-scrollbar">
+        <button className="brand-button brand-card-menu" onClick={onOpenMenu}>Menú de partida</button>
         {/* Header de la Máquina de Castigos */}
         <div className="flex items-center gap-2 mb-1">
           <span className="text-2xl">🎰</span>

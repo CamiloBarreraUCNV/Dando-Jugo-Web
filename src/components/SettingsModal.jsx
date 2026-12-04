@@ -295,7 +295,7 @@ export default function SettingsModal({
           onClick={onClose}
           className="mt-5 w-full py-3 settings-primary rounded-xl font-display font-black text-sm uppercase tracking-wide"
         >
-          Guardar y Volver
+          Listo
         </button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalLayer } from './BrandUI';
 import {
   TriviaBombaManager,
   getCategoryStyle,
@@ -123,6 +124,7 @@ function BombVisual({ tensionLevel, tensionRatio = 0, isExploded, isRunning = fa
 export default function TriviaBombaGame({
   players = [],
   onBack,
+  onFinish,
   onOpenSettings,
 }) {
   const effectivePlayers =
@@ -711,11 +713,11 @@ export default function TriviaBombaGame({
               </button>
 
               <button
-                onClick={handleResetGame}
+                onClick={onFinish}
                 className="w-full py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-stone-200 border border-stone-800 text-xs font-bold transition active:scale-95 cursor-pointer"
               >
                 <span>↺</span>
-                <span className="ml-1">Reiniciar Partida</span>
+                <span className="ml-1">Elegir otro juego</span>
               </button>
             </div>
           </div>
@@ -724,10 +726,7 @@ export default function TriviaBombaGame({
 
       {/* Ventana de Pase de Teléfono ("¿Estás listo?") con reloj en pausa */}
       {gameState.status === 'running' && awaitingHandoff && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="trivia-handoff-title"
+        <ModalLayer className="brand-dialog-cover brand-legacy" labelledBy="trivia-handoff-title"><div
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150"
         >
           <div className="w-full max-w-sm bg-[#161214] border-2 border-amber-500/70 rounded-3xl p-6 shadow-2xl shadow-amber-950/60 text-center flex flex-col items-center gap-3 animate-in zoom-in-95 duration-150">
@@ -773,7 +772,7 @@ export default function TriviaBombaGame({
               <span>¡Sí, Estoy Listo!</span>
             </button>
           </div>
-        </div>
+        </div></ModalLayer>
       )}
 
       {/* Flash Visual de Explosión (Paso 3) */}

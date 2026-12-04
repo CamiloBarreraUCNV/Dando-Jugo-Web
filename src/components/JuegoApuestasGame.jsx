@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalLayer } from './BrandUI';
 import {
   ApuestasGameManager,
 } from '../utils/apuestasData';
@@ -15,9 +16,8 @@ function JackpotMismoModal({ data, onClose }) {
   const playerAvatar = getAnimalAvatar(data.player?.animal);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Resultado de la apuesta" onCancel={onClose}>
+      <div
       className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -69,6 +69,7 @@ function JackpotMismoModal({ data, onClose }) {
         </button>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 

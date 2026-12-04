@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalLayer } from './BrandUI';
 import {
   CuartoReyDeckManager,
   CARD_RULES,
@@ -221,9 +222,8 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
   const avatar = getAnimalAvatar(activePlayer?.animal);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta de Cuarto Rey">
+      <div
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -434,6 +434,7 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
         </div>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
@@ -601,9 +602,8 @@ function FourthKingClimaxModal({
   const avatar = getAnimalAvatar(victimPlayer?.animal);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Resultado de Cuarto Rey">
+      <div
       className="fixed inset-0 z-50 bg-black/90 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in duration-300"
     >
       {/* Resplandor ominoso de fondo */}
@@ -687,11 +687,12 @@ function FourthKingClimaxModal({
             className="w-full py-2.5 px-4 rounded-xl bg-stone-900/90 hover:bg-stone-800 active:scale-95 text-stone-300 hover:text-white font-bold text-xs border border-stone-700/80 transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>←</span>
-            <span>Volver a Otros Juegos</span>
+            <span>Elegir otro juego</span>
           </button>
         </div>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
@@ -701,6 +702,7 @@ function FourthKingClimaxModal({
 export default function CuartoReyGame({
   players = [],
   onBack,
+  onFinish,
   onOpenSettings,
 }) {
   const [savedSlice] = useState(() => loadGameSessionSlice('cuarto_rey'));
@@ -1142,15 +1144,14 @@ export default function CuartoReyGame({
           victimPlayer={victimPlayer || activePlayer}
           stats={stats}
           onResetGame={handleResetGame}
-          onExit={onBack}
+          onExit={onFinish}
         />
       )}
 
       {/* Modal de Tabla de Reglas (Cheat Sheet Unificada: Jokers + 13 Cartas) */}
       {showCheatSheet && (
-        <div
-          role="dialog"
-          aria-modal="true"
+        <ModalLayer className="brand-dialog-cover brand-legacy" label="Reglas de Cuarto Rey">
+          <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={() => setShowCheatSheet(false)}
         >
@@ -1228,6 +1229,7 @@ export default function CuartoReyGame({
             </button>
           </div>
         </div>
+        </ModalLayer>
       )}
     </div>
   );

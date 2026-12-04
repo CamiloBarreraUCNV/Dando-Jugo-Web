@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ModalLayer } from './BrandUI';
 import { verdadRetoManager, INTENSITY_LEVELS } from '../utils/verdadRetoData';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
@@ -40,9 +41,8 @@ function VerdadRetoRevealModal({
   const targetAvatar = card.targetPlayer ? getAnimalAvatar(card.targetPlayer.animal) : null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta de Verdad o Reto">
+      <div
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -162,6 +162,7 @@ function VerdadRetoRevealModal({
         </div>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
@@ -172,9 +173,8 @@ function ArruguePenaltyModal({ card, activePlayer, onPenaltyPaid }) {
   const avatar = getAnimalAvatar(activePlayer?.animal);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalLayer className="brand-dialog-cover brand-legacy" label="Resultado de Verdad o Reto">
+      <div
       className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
     >
       <div className="absolute inset-0 bg-radial from-amber-600/20 via-red-950/25 to-transparent pointer-events-none animate-pulse" />
@@ -220,6 +220,7 @@ function ArruguePenaltyModal({ card, activePlayer, onPenaltyPaid }) {
         </button>
       </div>
     </div>
+    </ModalLayer>
   );
 }
 
@@ -229,6 +230,7 @@ function ArruguePenaltyModal({ card, activePlayer, onPenaltyPaid }) {
 export default function VerdadRetoGame({
   players = [],
   onBack,
+  initialLevel = 'clasico',
   onOpenSettings,
 }) {
   const [savedSlice] = useState(() => {
@@ -240,7 +242,7 @@ export default function VerdadRetoGame({
   });
 
   const [currentLevel, setCurrentLevel] = useState(() =>
-    ['clasico', 'picante', 'extremo'].includes(savedSlice?.currentLevel) ? savedSlice.currentLevel : 'clasico'
+    ['clasico', 'picante', 'extremo'].includes(savedSlice?.currentLevel) ? savedSlice.currentLevel : initialLevel
   );
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(() =>
     Number.isInteger(savedSlice?.currentPlayerIndex) && savedSlice.currentPlayerIndex >= 0

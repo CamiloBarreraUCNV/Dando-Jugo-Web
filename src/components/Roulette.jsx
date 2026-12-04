@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { soundManager } from '../utils/soundEffects';
-import logoImg from '../assets/Logos/DandoJugoLogotransp2 4.png';
+import logoImg from '../../assets/frontend-references/logo horizontal.png';
 
 export const CATEGORIES = [
   { id: 'trivia', name: 'Trivia', word: 'Trivia', icon: '🧠', color: '#1d4ed8', textColor: '#ffffff' },
@@ -170,7 +170,7 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
         } else {
           setIsSpinning(false);
         }
-      }, 650);
+      }, reduceMotion ? 0 : 650);
     } catch (err) {
       console.error('Error durante el giro:', err);
       if (!isStale()) {

@@ -47,6 +47,10 @@ export const SAVED_GAME_LABELS = {
   trivia_bomba: 'Trivia Bomba',
 };
 
+export function minimumPlayersForGame(screen) {
+  return screen === 'caballos' ? 1 : 2;
+}
+
 export function derivePhaseFromState({
   screen,
   lastGameScreen,
@@ -118,7 +122,7 @@ export function gameLifecycleReducer(state, action) {
       const nextFreePlayType = action.clearFreePlayType ? null : state.selectedFreePlayType;
       const isPlayable = PLAYABLE_GAME_SCREENS.has(nextScreen);
       const nextLastGameScreen = isPlayable ? nextScreen : state.lastGameScreen;
-      const nextHasActiveSession = state.hasActiveSession || GAME_SCREENS.has(nextScreen);
+      const nextHasActiveSession = state.hasActiveSession || isPlayable;
 
       return {
         ...state,
@@ -383,10 +387,9 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'RESET_SESSION': {
-      const playersCount = Number.isInteger(action.playersCount) ? action.playersCount : 0;
       return {
         ...createInitialLifecycleState({
-          screen: playersCount >= 2 ? 'menu' : 'players',
+          screen: 'menu',
           lastGameScreen: null,
           currentPlayerIndex: 0,
           selectedFreePlayType: null,

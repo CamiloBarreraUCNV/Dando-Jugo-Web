@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { soundManager } from '../utils/soundEffects';
 
-const OTHER_GAMES_CATALOG = [
+export const OTHER_GAMES_CATALOG = [
   {
     id: 'cuarto-rey',
     name: 'Cuarto Rey (Copa del Kaiser)',

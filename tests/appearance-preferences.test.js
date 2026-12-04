@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach } from 'node:test';
 import { loadTableState, saveTableState, TABLE_STORAGE_KEY, LEGACY_KEYS, resetMemoryStoreForTests } from '../src/utils/sessionStorage.js';
+import { loadSessionState, saveSessionState } from '../src/utils/sessionStorage.js';
 
 import { contrastRatio, resolvePalette } from '../src/utils/palette.js';
 
@@ -14,6 +15,23 @@ beforeEach(() => {
       setItem: (key, value) => storage.set(key, String(value)),
     },
   };
+});
+
+test('round-trips a mixed roster without assigning gender to new players', () => {
+  const players = [
+    { id: 'first', name: 'Ana', animal: 'gato', gender: 'mujer' },
+    { id: 'second', name: 'Beto', animal: 'oso' },
+  ];
+  saveTableState({ players });
+  assert.deepEqual(loadTableState().players, players);
+});
+
+test('recovers a saved solo race while preserving the two-player minimum for the reel', () => {
+  const players = [{ id: 'first', name: 'Ana', animal: 'gato' }];
+  saveSessionState({ screen: 'menu', lastGameScreen: 'caballos' });
+  assert.equal(loadSessionState(players).status, 'ok');
+  saveSessionState({ screen: 'menu', lastGameScreen: 'game' });
+  assert.equal(loadSessionState(players).status, 'incompatible');
 });
 
 for (const theme of ['light', 'light-2', 'dark', 'dark-2']) {

@@ -57,6 +57,7 @@ export default function CardModal({
   currentMode,
   onClose,
   onTriggerPenalty,
+  onOpenMenu,
   initialModalState = null,
   onModalStateChange = null,
 }) {
@@ -155,22 +156,6 @@ export default function CardModal({
     setIsTimerRunning(false);
     onClose();
   };
-
-  // Soporte de tecla Escape para cerrar o pausar el modal
-  useEffect(() => {
-    if (!card) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (isTimerRunning) {
-          setIsTimerRunning(false);
-        } else {
-          handleSafeClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [card, isTimerRunning, onClose]);
 
   // Manejo del intervalo del cronómetro
   useEffect(() => {
@@ -315,8 +300,9 @@ export default function CardModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className={`w-full max-w-md md:max-w-xl lg:max-w-2xl round-surface border-2 ${theme.bg} rounded-3xl p-5 sm:p-6 md:p-8 shadow-2xl flex flex-col justify-between max-h-[88dvh] overflow-y-auto no-scrollbar`}>
-        <div>
+      <div className={`brand-card-panel w-full max-w-md md:max-w-xl lg:max-w-2xl round-surface border-2 ${theme.bg} rounded-3xl p-5 sm:p-6 md:p-8 shadow-2xl flex flex-col justify-between max-h-[88dvh] overflow-y-auto no-scrollbar`}>
+        <div className="brand-card-body">
+          <button className="brand-button brand-card-menu" onClick={onOpenMenu}>Menú de partida</button>
           {/* Barra superior de categoría y dificultad */}
           <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
             <span className={`round-category-badge inline-flex items-center gap-1.5 border border-transparent px-3 py-1 rounded-full text-xs md:text-sm font-display font-black uppercase tracking-wider ${theme.badge}`}>
@@ -667,27 +653,22 @@ export default function CardModal({
         </div>
 
         {/* Botones de acción inferiores */}
-        <div className="mt-6 pt-4 border-t round-divider flex flex-col sm:flex-row gap-2.5">
+        <div className="brand-card-actions pt-3 border-t round-divider grid grid-cols-2 gap-2">
           <button
             onClick={triviaStatus === 'wrong' ? handleSafeClose : handleComplete}
             className="round-action w-full py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg shadow-lg uppercase tracking-wider transition-colors active:scale-98 flex-1"
           >
-            {isTrivia
-              ? triviaStatus === 'wrong'
-                ? '🍺 Listo, Castigo Pagado / Siguiente'
-                : triviaStatus === 'correct'
-                ? '🎉 ¡Siguiente Turno!'
-                : '✅ Continuar / Siguiente'
-              : '✅ ¡Cumplido / Siguiente!'}
+            {triviaStatus === 'wrong' ? 'Continuar' : 'Listo'}
           </button>
 
-          {/* Botón para cuando NO quiere responder o hacer el reto */}
+          <button className="brand-button" onClick={handleSafeClose}>Pasar</button>
+          {/* Ruleta opcional para quien quiera usar el castigo. */}
           <button
             onClick={handleRefuse}
-            className="w-full sm:w-auto py-3 px-4 round-danger border rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex items-center justify-center gap-2"
+            className="col-span-2 w-full py-3 px-4 round-danger border rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex items-center justify-center gap-2"
           >
-            <span>🎲 No quiero hacerlo</span>
-            <span className="text-xs px-2 py-0.5 rounded-full border border-current">Girar Castigo</span>
+            <span>🎲 Ruleta del Jugoso</span>
+            <span className="text-xs bg-rose-500/40 px-2 py-0.5 rounded-full text-rose-200">Opcional</span>
           </button>
         </div>
       </div>

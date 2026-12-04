@@ -2,8 +2,7 @@
 node_modules/
 
 # Production build
-# (Commented out if tracked in repo)
-# dist/
+dist/
 
 # Logs
 logs

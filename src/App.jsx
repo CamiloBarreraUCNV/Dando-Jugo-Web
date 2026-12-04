@@ -153,6 +153,7 @@ export default function App() {
 
   // 3. Estados efímeros de UI (NO se persisten)
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [caballosPhase, setCaballosPhase] = useState('betting');
 
   const isFirstTableEffectRef = useRef(true);
   const lifecycleRef = useRef(lifecycle);
@@ -325,6 +326,7 @@ export default function App() {
   // Reiniciar / terminar partida: limpia la sesión activa pero conserva mesa y preferencias
   const handleResetSession = useCallback(() => {
     clearSessionState();
+    setCaballosPhase('betting');
     deckManager.reset();
     verdadRetoManager.resetAll();
     setSessionIssue(null);
@@ -616,7 +618,14 @@ export default function App() {
         }}
         volume={volume} onChangeVolume={handleChangeVolume}
         wheelSound={wheelSound} onToggleWheelSound={handleToggleWheelSound}
-        keepScreenOn={keepScreenOn} onToggleKeepScreenOn={handleToggleKeepScreenOn} />
+        keepScreenOn={keepScreenOn} onToggleKeepScreenOn={handleToggleKeepScreenOn}
+        hasActiveSession={hasActiveSession}
+        onResetSession={isPlaying ? finishGame : hasActiveSession ? handleResetSession : null}
+        players={players}
+        onUpdatePlayers={screen === 'caballos' ? setPlayers : null}
+        allowAddPlayers={caballosPhase !== 'racing'}
+        addBlockedReason="La carrera está en curso. Puedes añadir jugadores al preparar la próxima."
+        minPlayers={1} />
     </ModalLayer>
   );
 
@@ -739,6 +748,7 @@ export default function App() {
           onFinish={finishGame}
           onBack={openPause}
           onOpenSettings={openGameSettings}
+          onRacePhaseChange={setCaballosPhase}
         />
       )}
 

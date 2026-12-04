@@ -4,8 +4,11 @@ import {
   CuartoReyDeckManager,
   CARD_RULES,
   JOKER_RULE,
+  ABILITY_CARD_RULE,
   MINIGAME_CARD_MAP,
 } from '../utils/cuartoReyDeck';
+import { RARITY_META } from '../utils/jokersAbilitiesEngine';
+import { AbilityOfferModal, PlayerAbilitiesModal } from './CuartoReyAbilitiesModals';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
@@ -175,10 +178,31 @@ function CardDeckStack({ cardsRemaining, onDraw, isDrawing, disabled }) {
 /**
  * Modal de Revelación con Animación de Volteo 3D (Pasos 3 y 4)
  */
-function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
+function CardRevealModal({
+  card,
+  activePlayer,
+  otherPlayerNames = [],
+  lastConfirmedAbility = null,
+  onClose,
+  onRerollMinigame,
+  activePlayerInventory = [],
+  onOpenAbilitiesForPlayer,
+}) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const [armedAbilityId, setArmedAbilityId] = useState(null);
+  const [armedPreview, setArmedPreview] = useState(null);
+  const [pinnedTooltipId, setPinnedTooltipId] = useState(null);
+  const tooltipTimerRef = useRef(null);
 
   useEffect(() => {
+    setArmedAbilityId(null);
+    setArmedPreview(null);
+    setPinnedTooltipId(null);
+    if (tooltipTimerRef.current) {
+      clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+
     // Inicia el giro 3D apenas monta el modal
     const flipTimer = setTimeout(() => {
       setIsFlipped(true);
@@ -192,6 +216,7 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
       return () => {
         clearTimeout(flipTimer);
         clearTimeout(climaxTimer);
+        if (tooltipTimerRef.current) clearTimeout(tooltipTimerRef.current);
       };
     } else if (card?.isKing) {
       const pourTimer = setTimeout(() => {
@@ -200,44 +225,220 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
       return () => {
         clearTimeout(flipTimer);
         clearTimeout(pourTimer);
+        if (tooltipTimerRef.current) clearTimeout(tooltipTimerRef.current);
       };
     }
 
-    return () => clearTimeout(flipTimer);
+    return () => {
+      clearTimeout(flipTimer);
+      if (tooltipTimerRef.current) clearTimeout(tooltipTimerRef.current);
+    };
   }, [card]);
+
+  const handleConfirmClose = () => {
+    if (tooltipTimerRef.current) {
+      clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+    onClose(armedAbilityId, armedPreview);
+  };
+
+  const handleAbilityIconClick = (slot) => {
+    if (tooltipTimerRef.current) {
+      clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+
+    // Si ya estaba activada, al volver a tocar se desactiva sin perder uso
+    if (armedAbilityId === slot.id) {
+      soundManager.playTick(500);
+      setArmedAbilityId(null);
+      setArmedPreview(null);
+      setPinnedTooltipId(null);
+      return;
+    }
+
+    // Mostrar tooltip/hover por 5 segundos (tanto en móvil como en PC)
+    setPinnedTooltipId(slot.id);
+    tooltipTimerRef.current = setTimeout(() => {
+      setPinnedTooltipId(null);
+      tooltipTimerRef.current = null;
+    }, 5000);
+
+    // Armar habilidad (1 solo uso; si continúa sin desactivar, se consume el uso)
+    if (slot.isReady) {
+      soundManager.playTick(750);
+      const effectiveId = slot.id === 'P13' ? lastConfirmedAbility?.id || null : slot.id;
+      let targetPlayerId = otherPlayerNames[0] || null;
+      let preRolledExtra = null;
+
+      if (effectiveId === 'P07' || effectiveId === 'P11') {
+        targetPlayerId =
+          otherPlayerNames.length > 0
+            ? otherPlayerNames[Math.floor(Math.random() * otherPlayerNames.length)]
+            : null;
+        if (effectiveId === 'P07') {
+          preRolledExtra = Math.floor(Math.random() * 6) + 1;
+        }
+      }
+
+      setArmedAbilityId(slot.id);
+      setArmedPreview({ targetPlayerId, preRolledExtra });
+    } else {
+      soundManager.playTick(450);
+    }
+  };
+
+  const handleCycleArmedTarget = () => {
+    if (otherPlayerNames.length < 2 || !armedPreview) return;
+    const currentIdx = otherPlayerNames.indexOf(armedPreview.targetPlayerId);
+    const nextTarget = otherPlayerNames[(currentIdx + 1) % otherPlayerNames.length];
+    soundManager.playTick(650);
+    setArmedPreview((prev) => (prev ? { ...prev, targetPlayerId: nextTarget } : prev));
+  };
 
   // Cerrar con Escape
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleConfirmClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, armedAbilityId, armedPreview]);
 
   if (!card) return null;
+
+  const armedSlot = activePlayerInventory.find((s) => s.id === armedAbilityId) || null;
+  const effectiveArmedId =
+    armedAbilityId === 'P13' ? lastConfirmedAbility?.id || null : armedAbilityId;
 
   const isRed = card.suit.color === 'red';
   const suitSymbol = card.suit.symbol;
   const avatar = getAnimalAvatar(activePlayer?.animal);
 
+  const activatedJokers = (card.virtualEvent?.modifierBreakdown?.trace || []).filter(
+    (t) => t.activated
+  );
+  const activeAbilityEffects = card.virtualEvent?.activeAbilityEffects || [];
+  const baseEffectiveShots = card.virtualEvent?.modifierBreakdown?.shots || 0;
+  const baseEffectiveSorbos =
+    card.virtualEvent?.penalties?.[activePlayer?.name] ??
+    card.virtualEvent?.modifierBreakdown?.holderTotal ??
+    card.rule?.virtualBase ??
+    null;
+
+  // Preview en vivo en la carta propia para P01, P02, P03 y P13 (P07 y P11 son secretos hasta el turno afectado)
+  let previewShots = baseEffectiveShots;
+  let previewSorbos = baseEffectiveSorbos;
+  let abilityModifiedCard = false;
+
+  if (baseEffectiveSorbos !== null && effectiveArmedId) {
+    if (effectiveArmedId === 'P01') {
+      previewSorbos = 0;
+      previewShots = 0;
+      abilityModifiedCard = true;
+    } else if (effectiveArmedId === 'P02') {
+      previewSorbos = Math.floor(baseEffectiveSorbos / 2);
+      abilityModifiedCard = true;
+    } else if (effectiveArmedId === 'P03') {
+      previewSorbos = Math.max(0, baseEffectiveSorbos - 2);
+      abilityModifiedCard = true;
+    }
+  }
+
+  // Notificación inferior para habilidades de objetivo manual (P07 y P11 no revelan nada al activador)
+  const OTHER_PLAYER_EFFECT_IDS = new Set(['P05', 'P06', 'P09', 'P14']);
+  const armedTargetNotice = (() => {
+    if (!armedSlot || !effectiveArmedId || !OTHER_PLAYER_EFFECT_IDS.has(effectiveArmedId)) {
+      return null;
+    }
+    const target = armedPreview?.targetPlayerId || 'otro jugador';
+    const prefix =
+      armedSlot.id === 'P13' && lastConfirmedAbility
+        ? `📄 Fotocopia (${lastConfirmedAbility.icon} ${lastConfirmedAbility.title})`
+        : `${armedSlot.icon} ${armedSlot.title}`;
+    const canChangeTarget = otherPlayerNames.length > 1;
+
+    if (effectiveArmedId === 'P05') {
+      return {
+        label: `${prefix} → ${target} recibe tus ${baseEffectiveSorbos ?? 0} sorbos`,
+        canChangeTarget,
+      };
+    }
+    if (effectiveArmedId === 'P06') {
+      return {
+        label: `${prefix} → vinculado con ${target}`,
+        canChangeTarget,
+      };
+    }
+    if (effectiveArmedId === 'P09') {
+      return {
+        label: `${prefix} → ${target} toma tus sorbos por 1 ronda`,
+        canChangeTarget,
+      };
+    }
+    if (effectiveArmedId === 'P14') {
+      return {
+        label: `${prefix} → ${target} rebaja su vaso a la mitad`,
+        canChangeTarget,
+      };
+    }
+    return null;
+  })();
+
+  const sorbosModified =
+    Boolean(card.virtualEvent) &&
+    (abilityModifiedCard ||
+      previewShots > 0 ||
+      activatedJokers.some((t) => t.id !== 'M07') ||
+      activeAbilityEffects.some((e) => e.id === 'P07' || e.id === 'P11') ||
+      (card.virtualEvent?.log?.length || 0) > 0);
+
+  const renderCardDescription = () => {
+    const raw = card.rule?.description || '';
+    if (!sorbosModified || previewSorbos === null) return raw;
+
+    const replacementLabel =
+      previewShots > 0
+        ? `${previewShots} ${previewShots === 1 ? 'shot' : 'shots'}`
+        : `${previewSorbos} ${previewSorbos === 1 ? 'sorbo' : 'sorbos'}`;
+
+    const parts = raw.split(/(\b\d+\s+sorbos?\b)/gi);
+    if (parts.length === 1) return raw;
+
+    return parts.map((part, idx) =>
+      /^\d+\s+sorbos?$/i.test(part) ? (
+        <strong
+          key={idx}
+          className={abilityModifiedCard ? 'text-emerald-300 font-black' : 'text-amber-300 font-black'}
+        >
+          {replacementLabel}
+        </strong>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      )
+    );
+  };
+
   return (
     <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta de Cuarto Rey">
       <div
       className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
-      onClick={onClose}
+      onClick={handleConfirmClose}
     >
       <div
         className="w-full max-w-sm flex flex-col items-center gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Contenedor con Perspectiva 3D (sin scroll vertical interno en ninguna carta) */}
-        <div
-          className={`relative w-72 sm:w-80 ${
-            card.minigamePrompt ? 'h-[320px] sm:h-[350px]' : 'h-[390px] sm:h-[420px]'
-          }`}
-          style={{ perspective: '1200px' }}
-        >
+        {/* Fila Carta 3D + Rail compacto de Habilidades al costado derecho */}
+        <div className="relative flex items-center justify-center gap-2.5">
+          {/* Contenedor con Perspectiva 3D (sin scroll vertical interno en ninguna carta) */}
+          <div
+            className={`relative w-72 sm:w-80 shrink-0 ${
+              card.minigamePrompt ? 'h-[320px] sm:h-[350px]' : 'h-[390px] sm:h-[420px]'
+            }`}
+            style={{ perspective: '1200px' }}
+          >
           {/* Tarjeta con transformación 3D */}
           <div
             className="w-full h-full relative transition-transform duration-700 ease-out"
@@ -328,7 +529,7 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
                   {card.rule.title}
                 </h3>
                 <p className="text-xs sm:text-[13px] text-stone-300 leading-snug max-w-[260px]">
-                  {card.rule.description}
+                  {renderCardDescription()}
                 </p>
 
                 {/* Si es un Rey (1 al 3): Banner especial de advertencia */}
@@ -374,6 +575,73 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
               </div>
             </div>
           </div>
+          </div>
+
+          {/* Rail compacto de Habilidades al costado derecho de la carta (solo ícono + hover / clic 5s) */}
+          {card.virtualEvent && activePlayerInventory.length > 0 && (
+            <div className="flex flex-col items-center gap-2 shrink-0">
+              {activePlayerInventory.map((slot) => {
+                const isArmed = armedAbilityId === slot.id;
+                const isTooltipPinned = pinnedTooltipId === slot.id;
+                return (
+                  <div key={slot.id} className="relative group">
+                    <button
+                      type="button"
+                      onClick={() => handleAbilityIconClick(slot)}
+                      aria-label={`${slot.title}: ${slot.description}`}
+                      aria-pressed={isArmed}
+                      className={`w-11 h-11 rounded-2xl border flex items-center justify-center text-xl shadow-lg transition-all cursor-pointer active:scale-95 ${
+                        isArmed
+                          ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/80 scale-110 shadow-emerald-500/35'
+                          : slot.isDepleted
+                          ? 'bg-stone-900/70 border-stone-800 opacity-45'
+                          : slot.isOnCooldown
+                          ? 'bg-amber-950/60 border-amber-500/45 hover:border-amber-400'
+                          : 'bg-cyan-950/75 border-cyan-400/60 hover:border-cyan-300 hover:scale-110 shadow-cyan-500/20'
+                      }`}
+                    >
+                      <span>{slot.icon}</span>
+                      <span
+                        className={`absolute -bottom-1 -right-1 text-[9px] font-black px-1.5 py-0.2 rounded-full border leading-tight ${
+                          isArmed
+                            ? 'bg-emerald-400 text-stone-950 border-emerald-200'
+                            : slot.isDepleted
+                            ? 'bg-stone-900 text-stone-500 border-stone-700'
+                            : slot.isOnCooldown
+                            ? 'bg-amber-500 text-stone-950 border-amber-300'
+                            : 'bg-cyan-400 text-stone-950 border-cyan-200'
+                        }`}
+                      >
+                        {isArmed ? '✓' : slot.isOnCooldown ? `${slot.cooldownRemaining}t` : slot.usesLeft}
+                      </span>
+                    </button>
+
+                    {/* Tooltip en hover (PC) o durante 5s al hacer clic/tap (móvil y PC) */}
+                    <div
+                      className={`pointer-events-none transition-opacity duration-150 absolute right-full mr-2 top-1/2 -translate-y-1/2 z-30 w-56 bg-[#12111a]/95 border rounded-xl p-2.5 shadow-2xl text-left ${
+                        isArmed ? 'border-emerald-400/70' : 'border-cyan-400/50'
+                      } ${isTooltipPinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                        <strong className="text-xs font-black text-cyan-200 truncate">
+                          {slot.icon} {slot.title}
+                        </strong>
+                        <span className="text-[9px] font-bold text-stone-400 shrink-0">
+                          1 uso
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-300 leading-snug">{slot.description}</p>
+                      {isArmed && (
+                        <p className="text-[10px] font-bold text-emerald-300 mt-1.5 leading-tight">
+                          ✓ Activada: vuelve a tocar para cancelar antes de seguir (si pasas, se consume el uso).
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Tarjeta de Minijuego fuera del naipe 3D (Cartas 5, 6 y 9) para evitar scroll en el naipe */}
@@ -399,6 +667,91 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
           </div>
         )}
 
+        {/* Notificación unificada de Efectos activos (Jokers + Habilidades que afectan este turno) */}
+        {card.virtualEvent &&
+          (activatedJokers.length > 0 ||
+            activeAbilityEffects.length > 0 ||
+            Boolean(armedTargetNotice) ||
+            card.virtualEvent.log?.length > 0 ||
+            card.virtualEvent.modifierBreakdown?.iceMouthActive) && (
+            <div className="w-full bg-[#15141f] border border-purple-500/40 rounded-2xl p-2.5 text-left shadow-lg space-y-1.5">
+              {(activatedJokers.length > 0 || activeAbilityEffects.length > 0) && (
+                <div className="text-[11px] text-stone-200 flex items-center gap-1.5 flex-wrap">
+                  <span className="font-black text-purple-300 uppercase text-[10px]">
+                    ✨ Efectos activos:
+                  </span>
+                  {activatedJokers.map((j, idx) => (
+                    <React.Fragment key={`j-${j.id}`}>
+                      {idx > 0 && <span className="text-stone-600 font-bold">|</span>}
+                      <span className="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-400/40 text-[11px] font-bold text-purple-100">
+                        {j.title}
+                      </span>
+                    </React.Fragment>
+                  ))}
+                  {activatedJokers.length > 0 && activeAbilityEffects.length > 0 && (
+                    <span className="text-stone-500 font-black">|</span>
+                  )}
+                  {activeAbilityEffects.map((eff, idx) => (
+                    <React.Fragment key={`e-${eff.id}-${idx}`}>
+                      {idx > 0 && <span className="text-stone-600 font-bold">|</span>}
+                      <span
+                        className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/45 text-[11px] font-bold text-cyan-100"
+                        title={eff.detail}
+                      >
+                        {eff.icon} {eff.title}
+                        {eff.detail ? ` (${eff.detail})` : ''}
+                      </span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+
+              {armedTargetNotice && (
+                <div className="flex items-center justify-between gap-2 bg-emerald-950/45 border border-emerald-400/50 rounded-xl px-2.5 py-1.5 text-[11px]">
+                  <span className="font-bold text-emerald-200 leading-snug">
+                    ⚡ {armedTargetNotice.label}
+                  </span>
+                  {armedTargetNotice.canChangeTarget && (
+                    <button
+                      type="button"
+                      onClick={handleCycleArmedTarget}
+                      className="px-2 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-100 border border-emerald-400/40 font-black text-[10px] uppercase cursor-pointer shrink-0"
+                    >
+                      Cambiar
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {card.virtualEvent.modifierBreakdown?.iceMouthActive && (
+                <div className="px-2.5 py-1 rounded-xl bg-sky-500/20 border border-sky-400/45 text-[11px] font-bold text-sky-200">
+                  🧊 Debes tomar teniendo un hielo o comida en la boca.
+                </div>
+              )}
+
+              {card.virtualEvent.pendingAction?.to && onOpenAbilitiesForPlayer && (
+                <div className="mt-1.5 flex items-center justify-between gap-2 bg-purple-950/50 border border-purple-400/40 rounded-xl px-2.5 py-1.5 text-[11px]">
+                  <span className="text-purple-200">
+                    Reacción disponible para <strong>{card.virtualEvent.pendingAction.to}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAbilitiesForPlayer(card.virtualEvent.pendingAction.to)}
+                    className="px-2 py-0.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-stone-950 font-black text-[10px] uppercase cursor-pointer shrink-0"
+                  >
+                    🛡️ Reaccionar
+                  </button>
+                </div>
+              )}
+
+              {card.virtualEvent.log?.length > 0 && (
+                <p className="text-[10px] text-cyan-200/80 mt-1.5 leading-snug">
+                  {card.virtualEvent.log.join(' • ')}
+                </p>
+              )}
+            </div>
+          )}
+
         {/* Ficha del Jugador que sacó la carta y Botón de Acción */}
         <div className="w-full flex flex-col items-center gap-2">
           <div className="flex items-center gap-2 text-xs text-stone-300 bg-stone-900/80 px-3 py-1 rounded-full border border-stone-800">
@@ -413,20 +766,28 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
           </div>
 
           <button
-            onClick={onClose}
+            onClick={handleConfirmClose}
             className={`w-full py-3 px-6 rounded-2xl font-display font-black text-sm sm:text-base uppercase tracking-wider shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 ${
               card.isFourthKing
                 ? 'bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:brightness-110 text-white shadow-red-600/30 border border-red-400'
+                : card.isAbilityCard
+                ? 'bg-gradient-to-r from-cyan-500 via-sky-400 to-purple-500 hover:brightness-110 text-stone-950 shadow-cyan-500/30 border border-cyan-300'
                 : card.isKing
                 ? 'bg-gradient-to-r from-purple-600 via-fuchsia-500 to-amber-500 hover:brightness-110 text-white shadow-purple-500/30 border border-purple-300'
+                : armedSlot
+                ? 'bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500 hover:brightness-110 text-stone-950 shadow-emerald-500/30 border border-emerald-300'
                 : 'bg-gradient-to-r from-amber-500 via-amber-400 to-amber-600 hover:brightness-110 text-stone-950 shadow-amber-500/25 border border-amber-300'
             }`}
           >
             <span>
               {card.isFourthKing
                 ? '☠️ Ver Castigo del Fondo Blanco'
+                : card.isAbilityCard
+                ? '⚡ Elegir 1 de 3 Habilidades'
                 : card.isKing
                 ? `🃏 Elegir Joker del Rey #${card.kingNumber}`
+                : armedSlot
+                ? `${armedSlot.icon} Usar ${armedSlot.title} y Siguiente`
                 : 'Siguiente Jugador'}
             </span>
             <span>→</span>
@@ -439,7 +800,7 @@ function CardRevealModal({ card, activePlayer, onClose, onRerollMinigame }) {
 }
 
 /**
- * Modal de Selección de Joker (1 entre 3 habilidades) al destapar Reyes 1 al 3
+ * Modal de Selección de Joker (1 entre 3 Jokers D-05) al destapar Reyes 1 al 3
  */
 function JokerChoiceModal({ choices = [], kingNumber, activePlayer, onSelect }) {
   const avatar = getAnimalAvatar(activePlayer?.animal);
@@ -454,13 +815,13 @@ function JokerChoiceModal({ choices = [], kingNumber, activePlayer, onSelect }) 
         <div className="text-center mb-2.5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/40 text-[11px] font-black uppercase tracking-wider mb-1.5">
             <span>👑</span>
-            <span>Rey #{kingNumber} de 4 • Poder de Joker</span>
+            <span>Rey #{kingNumber} de 4 • Joker de Mesa (D-05)</span>
           </div>
           <h3 className="font-display font-black text-lg sm:text-xl text-white tracking-wide uppercase">
             Elige 1 de 3 Jokers
           </h3>
           <p className="text-[11px] sm:text-xs text-stone-300 mt-0.5">
-            Esta habilidad quedará activa para toda la mesa sin alterar el mazo ni los Reyes.
+            Quedará activo en mesa (máx. 3) sin alterar el conteo de naipes ni Reyes.
           </p>
         </div>
 
@@ -476,29 +837,41 @@ function JokerChoiceModal({ choices = [], kingNumber, activePlayer, onSelect }) 
         </div>
 
         <div className="space-y-2">
-          {choices.map((joker) => (
-            <button
-              key={joker.id}
-              type="button"
-              onClick={() => onSelect(joker.id)}
-              className="w-full text-left bg-[#1f1824] hover:bg-[#2a1f32] active:scale-[0.98] border border-purple-500/40 hover:border-purple-400 rounded-2xl p-3 transition-all flex items-start gap-2.5 shadow-lg cursor-pointer group"
-            >
-              <span className="text-xl sm:text-2xl p-1.5 rounded-xl bg-purple-950/80 border border-purple-500/30 shrink-0 group-hover:scale-110 transition-transform">
-                {joker.icon}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <strong className="font-display font-black text-sm text-white group-hover:text-purple-200 transition">
-                    {joker.title}
-                  </strong>
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 shrink-0">
-                    {joker.badge}
-                  </span>
+          {choices.map((joker) => {
+            const rarity = RARITY_META[joker.rarity] || RARITY_META.comun;
+            return (
+              <button
+                key={joker.id}
+                type="button"
+                onClick={() => onSelect(joker.id)}
+                className="w-full text-left bg-[#1f1824] hover:bg-[#2a1f32] active:scale-[0.98] border border-purple-500/40 hover:border-purple-400 rounded-2xl p-3 transition-all flex items-start gap-2.5 shadow-lg cursor-pointer group"
+              >
+                <span className="text-xl sm:text-2xl p-1.5 rounded-xl bg-purple-950/80 border border-purple-500/30 shrink-0 group-hover:scale-110 transition-transform">
+                  {joker.icon}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                    <strong className="font-display font-black text-sm text-white group-hover:text-purple-200 transition">
+                      {joker.title}
+                    </strong>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full border ${rarity.bg} ${rarity.color}`}
+                      >
+                        {rarity.label}
+                      </span>
+                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30">
+                        {joker.badge}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-stone-300 mt-0.5 leading-snug">
+                    {joker.description}
+                  </p>
                 </div>
-                <p className="text-[11px] sm:text-xs text-stone-300 mt-0.5 leading-snug">{joker.description}</p>
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -718,6 +1091,11 @@ export default function CuartoReyGame({
   const [pendingJokerChoices, setPendingJokerChoices] = useState(() => [
     ...deckManager.pendingJokerChoices,
   ]);
+  const [pendingAbilityOffer, setPendingAbilityOffer] = useState(() =>
+    deckManager.pendingAbilityOffer ? { ...deckManager.pendingAbilityOffer } : null
+  );
+  const [abilitiesModalPlayer, setAbilitiesModalPlayer] = useState(null);
+  const [abilitiesRevision, setAbilitiesRevision] = useState(0);
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState(() =>
     Number.isInteger(savedSlice?.currentPlayerIndex) && savedSlice.currentPlayerIndex >= 0
       ? savedSlice.currentPlayerIndex
@@ -745,6 +1123,8 @@ export default function CuartoReyGame({
     stats,
     activeJokers,
     pendingJokerChoices,
+    pendingAbilityOffer,
+    abilitiesRevision,
     currentPlayerIndex,
     revealedCard,
     victimPlayer,
@@ -761,8 +1141,28 @@ export default function CuartoReyGame({
       ? players[(currentPlayerIndex + 1) % players.length]
       : null;
   const avatar = getAnimalAvatar(activePlayer.animal);
+  const activePlayerInventory = deckManager.abilitiesEngine.getInventory(activePlayer.name);
+  const activePlayerEffects = deckManager.abilitiesEngine.getActiveEffectsForPlayer(activePlayer.name);
 
   const actionLockRef = useRef(false);
+
+  // Avanza exactamente 1 turno, entrega habilidades pendientes de Comodín (P04) y actualiza efectos de ronda
+  const advanceTurn = () => {
+    if (players.length > 0) {
+      const nextIdx = (currentPlayerIndex + 1) % players.length;
+      const isNewRound = nextIdx === 0;
+      deckManager.onTurnCompleted(activePlayer.name, isNewRound, players.length);
+      const upcomingPlayer = players[nextIdx];
+      if (upcomingPlayer) {
+        deckManager.abilitiesEngine.deliverPendingGrants(upcomingPlayer.name);
+      }
+      setCurrentPlayerIndex(nextIdx);
+    } else {
+      deckManager.onTurnCompleted(activePlayer.name, true, 1);
+      deckManager.abilitiesEngine.deliverPendingGrants(activePlayer.name);
+    }
+    setAbilitiesRevision((r) => r + 1);
+  };
 
   // Extraer carta y activar animación 3D de volteo (protegido contra doble toque)
   const handleDrawCard = () => {
@@ -771,7 +1171,8 @@ export default function CuartoReyGame({
       actionLockRef.current ||
       stats.isGameOver ||
       revealedCard ||
-      pendingJokerChoices.length > 0
+      pendingJokerChoices.length > 0 ||
+      pendingAbilityOffer
     ) {
       return;
     }
@@ -779,7 +1180,12 @@ export default function CuartoReyGame({
     setIsDrawing(true);
     soundManager.playCardFlip();
 
-    const card = deckManager.drawCard();
+    const card = deckManager.drawCard({
+      activePlayerId: activePlayer.name,
+      nextPlayerId: nextPlayer?.name || null,
+      currentTurnIndex: players.length > 0 ? currentPlayerIndex % players.length : 0,
+      hasOtherEligiblePlayer: players.length > 1,
+    });
     if (card) {
       if (card.isFourthKing) {
         setVictimPlayer(activePlayer);
@@ -800,21 +1206,45 @@ export default function CuartoReyGame({
     setRevealedCard((prev) => (prev ? { ...prev, minigamePrompt: nextPrompt } : null));
   };
 
-  // Cerrar la carta revelada: 4.º Rey -> Clímax; Rey 1-3 -> Elegir Joker; Resto -> Siguiente turno
-  const handleCloseCard = () => {
+  // Cerrar la carta revelada: si dejó una habilidad activada sin cancelar, consume su uso antes de avanzar
+  const handleCloseCard = (armedAbilityId = null, armedPreview = null) => {
     if (!revealedCard || actionLockRef.current) return;
     actionLockRef.current = true;
     soundManager.playTick(600);
+
+    if (armedAbilityId && revealedCard.virtualEvent) {
+      const otherPlayerNames = players
+        .map((p) => p.name)
+        .filter((name) => name && name !== activePlayer.name);
+      const res = deckManager.abilitiesEngine.useAbility({
+        playerId: activePlayer.name,
+        abilityId: armedAbilityId,
+        event: revealedCard.virtualEvent,
+        targetPlayerId: armedPreview?.targetPlayerId || nextPlayer?.name || null,
+        otherPlayers: otherPlayerNames,
+        preRolledExtra: armedPreview?.preRolledExtra ?? null,
+      });
+      // Si el jugador pasa al siguiente turno sin desactivar la habilidad, se consume el uso de todas formas
+      if (!res.ok) {
+        deckManager.abilitiesEngine._consumeSlot(activePlayer.name, armedAbilityId);
+      }
+      setAbilitiesRevision((r) => r + 1);
+    }
+
     const wasFourth = revealedCard.isFourthKing;
     const wasKing = revealedCard.isKing && !wasFourth;
+    const wasAbility = Boolean(revealedCard.isAbilityCard);
     setRevealedCard(null);
+    setAbilitiesModalPlayer(null);
 
     if (wasFourth) {
       setShowClimaxModal(true);
     } else if (wasKing && deckManager.pendingJokerChoices.length > 0) {
       setPendingJokerChoices([...deckManager.pendingJokerChoices]);
-    } else if (players.length > 0) {
-      setCurrentPlayerIndex((prev) => (prev + 1) % players.length);
+    } else if (wasAbility && deckManager.pendingAbilityOffer) {
+      setPendingAbilityOffer({ ...deckManager.pendingAbilityOffer });
+    } else {
+      advanceTurn();
     }
     actionLockRef.current = false;
   };
@@ -829,11 +1259,45 @@ export default function CuartoReyGame({
       setActiveJokers([...deckManager.activeJokers]);
       setPendingJokerChoices([]);
       setStats(deckManager.getStats());
-      if (players.length > 0) {
-        setCurrentPlayerIndex((prev) => (prev + 1) % players.length);
-      }
+      advanceTurn();
     }
     actionLockRef.current = false;
+  };
+
+  // Resolver oferta de Habilidad (equipar, reemplazar o saltar) y avanzar turno
+  const handleResolveAbilityOffer = (abilityId, replaceId = null) => {
+    if (!pendingAbilityOffer || actionLockRef.current) return;
+    actionLockRef.current = true;
+    const res = deckManager.resolveAbilityOffer(pendingAbilityOffer.playerId, abilityId, replaceId);
+    if (res.ok) {
+      soundManager.playSuccess();
+      setPendingAbilityOffer(null);
+      setStats(deckManager.getStats());
+      advanceTurn();
+    }
+    actionLockRef.current = false;
+  };
+
+  // Usar una habilidad personal (D-06, 1 solo uso, después de los Jokers) sobre la carta activa
+  const handleUsePersonalAbility = ({ playerId, abilityId, targetPlayerId }) => {
+    const otherPlayerNames = players
+      .map((p) => p.name)
+      .filter((name) => name && name !== playerId);
+    const res = deckManager.abilitiesEngine.useAbility({
+      playerId,
+      abilityId,
+      event: revealedCard?.virtualEvent || null,
+      targetPlayerId,
+      otherPlayers: otherPlayerNames,
+    });
+    if (res.ok) {
+      soundManager.playSuccess();
+      if (res.event && revealedCard) {
+        setRevealedCard((prev) => (prev ? { ...prev, virtualEvent: res.event } : null));
+      }
+      setAbilitiesRevision((r) => r + 1);
+    }
+    return res;
   };
 
   // Reiniciar partida completa
@@ -843,6 +1307,9 @@ export default function CuartoReyGame({
     setStats(deckManager.getStats());
     setActiveJokers([]);
     setPendingJokerChoices([]);
+    setPendingAbilityOffer(null);
+    setAbilitiesModalPlayer(null);
+    setAbilitiesRevision((r) => r + 1);
     setShowActiveJokersModal(false);
     setShowResetConfirm(false);
     setRevealedCard(null);
@@ -955,11 +1422,27 @@ export default function CuartoReyGame({
               </div>
             </div>
 
-            {nextPlayer && (
-              <span className="text-[11px] text-stone-400 shrink-0 text-right">
-                Siguiente: <strong className="text-stone-300">{nextPlayer.name}</strong>
-              </span>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAbilitiesModalPlayer(activePlayer.name)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-black transition cursor-pointer ${
+                  activePlayerInventory.length > 0
+                    ? 'bg-cyan-500/20 hover:bg-cyan-500/35 border-cyan-400/50 text-cyan-200'
+                    : 'bg-stone-900/80 hover:bg-stone-800 border-stone-700 text-stone-400'
+                }`}
+                title="Ver inventario de habilidades personales (D-06)"
+              >
+                <span>⚡</span>
+                <span>{activePlayerInventory.length}/3</span>
+              </button>
+
+              {nextPlayer && (
+                <span className="hidden sm:inline text-[11px] text-stone-400 text-right">
+                  Sig: <strong className="text-stone-300">{nextPlayer.name}</strong>
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -1005,25 +1488,48 @@ export default function CuartoReyGame({
               🎭 Jokers
             </span>
             <strong className="font-display font-black text-xs sm:text-sm text-purple-200">
-              {activeJokers.length} {activeJokers.length === 1 ? 'activo' : 'activos'}
+              {activeJokers.length} / 3
             </strong>
           </button>
         </div>
 
-        {/* Tira compacta de Jokers activos en mesa */}
-        {activeJokers.length > 0 && (
+        {/* Tira compacta de Efectos activos (Jokers de mesa + Habilidades sobre el jugador en turno) */}
+        {(activeJokers.length > 0 || activePlayerEffects.length > 0) && (
           <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-            {activeJokers.map((joker) => (
-              <button
-                key={joker.id}
-                type="button"
-                onClick={() => setShowActiveJokersModal(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-[11px] font-bold text-purple-200 shrink-0 transition cursor-pointer"
-                title={joker.description}
-              >
-                <span>{joker.icon}</span>
-                <span>{joker.title}</span>
-              </button>
+            <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 shrink-0">
+              Efectos activos:
+            </span>
+            {activeJokers.map((joker, idx) => (
+              <React.Fragment key={joker.id}>
+                {idx > 0 && <span className="text-stone-600 font-bold text-xs shrink-0">|</span>}
+                <button
+                  type="button"
+                  onClick={() => setShowActiveJokersModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-[11px] font-bold text-purple-200 shrink-0 transition cursor-pointer"
+                  title={joker.description}
+                >
+                  <span>{joker.icon}</span>
+                  <span>{joker.title}</span>
+                </button>
+              </React.Fragment>
+            ))}
+            {activeJokers.length > 0 && activePlayerEffects.length > 0 && (
+              <span className="text-stone-500 font-black text-xs shrink-0">|</span>
+            )}
+            {activePlayerEffects.map((eff, idx) => (
+              <React.Fragment key={`${eff.id}-${idx}`}>
+                {idx > 0 && <span className="text-stone-600 font-bold text-xs shrink-0">|</span>}
+                <span
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/45 text-[11px] font-bold text-cyan-200 shrink-0"
+                  title={eff.detail}
+                >
+                  <span>{eff.icon}</span>
+                  <span>{eff.title}</span>
+                  {eff.detail && (
+                    <span className="text-[10px] text-cyan-300/80">({eff.detail})</span>
+                  )}
+                </span>
+              </React.Fragment>
             ))}
           </div>
         )}
@@ -1043,7 +1549,9 @@ export default function CuartoReyGame({
           cardsRemaining={stats.remaining}
           onDraw={handleDrawCard}
           isDrawing={isDrawing}
-          disabled={stats.isGameOver || pendingJokerChoices.length > 0}
+          disabled={
+            stats.isGameOver || pendingJokerChoices.length > 0 || Boolean(pendingAbilityOffer)
+          }
         />
       </main>
 
@@ -1076,8 +1584,14 @@ export default function CuartoReyGame({
         <CardRevealModal
           card={revealedCard}
           activePlayer={activePlayer}
+          otherPlayerNames={players
+            .map((p) => p.name)
+            .filter((name) => name && name !== activePlayer.name)}
+          lastConfirmedAbility={deckManager.abilitiesEngine.getLastConfirmedAbility()}
           onClose={handleCloseCard}
           onRerollMinigame={revealedCard.minigamePrompt ? handleRerollMinigame : undefined}
+          activePlayerInventory={activePlayerInventory}
+          onOpenAbilitiesForPlayer={(name) => setAbilitiesModalPlayer(name)}
         />
       )}
 
@@ -1088,6 +1602,29 @@ export default function CuartoReyGame({
           kingNumber={stats.kingsDrawn}
           activePlayer={activePlayer}
           onSelect={handleSelectJoker}
+        />
+      )}
+
+      {/* Modal de Oferta de 1 de 3 Habilidades Personales tras destapar Carta ⚡ */}
+      {!revealedCard && pendingAbilityOffer && !stats.isGameOver && (
+        <AbilityOfferModal
+          offer={pendingAbilityOffer}
+          activePlayer={activePlayer}
+          currentInventory={deckManager.abilitiesEngine.getInventory(pendingAbilityOffer.playerId)}
+          onSelectAbility={handleResolveAbilityOffer}
+          onSkip={() => handleResolveAbilityOffer(null)}
+        />
+      )}
+
+      {/* Modal de Inventario y Activación de Habilidades Personales */}
+      {abilitiesModalPlayer && (
+        <PlayerAbilitiesModal
+          playerName={abilitiesModalPlayer}
+          inventory={deckManager.abilitiesEngine.getInventory(abilitiesModalPlayer)}
+          players={players.length > 0 ? players : [activePlayer]}
+          virtualEvent={revealedCard?.virtualEvent || null}
+          onUseAbility={revealedCard?.virtualEvent ? handleUsePersonalAbility : undefined}
+          onClose={() => setAbilitiesModalPlayer(null)}
         />
       )}
 
@@ -1116,7 +1653,7 @@ export default function CuartoReyGame({
               ¿Reiniciar Cuarto Rey?
             </h3>
             <p className="text-xs text-stone-300 mt-2 leading-relaxed">
-              Se rebarajarán las 52 cartas, se vaciará la Copa del Káiser y se limpiarán los Jokers activos de esta partida.
+              Se rebarajarán las 52 cartas y las 8 cartas de Habilidad, se vaciará la Copa del Káiser y se limpiarán los Jokers y habilidades de esta partida.
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button
@@ -1190,6 +1727,26 @@ export default function CuartoReyGame({
                     </span>
                   </div>
                   <p className="text-stone-300 mt-0.5 leading-snug">{JOKER_RULE.description}</p>
+                </div>
+              </div>
+
+              {/* Regla destacada de Cartas de Habilidad (D-06) */}
+              <div className="bg-cyan-950/35 border border-cyan-500/40 rounded-xl p-2.5 flex items-start gap-2.5 text-xs">
+                <span className="text-2xl p-1 bg-cyan-950/80 rounded-lg shrink-0">
+                  {ABILITY_CARD_RULE.icon}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <strong className="text-cyan-200 font-black">
+                      {ABILITY_CARD_RULE.title}
+                    </strong>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-200 font-semibold">
+                      {ABILITY_CARD_RULE.badge}
+                    </span>
+                  </div>
+                  <p className="text-stone-300 mt-0.5 leading-snug">
+                    {ABILITY_CARD_RULE.description}
+                  </p>
                 </div>
               </div>
 

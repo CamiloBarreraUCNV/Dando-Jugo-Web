@@ -5,8 +5,11 @@ import {
   HORSES,
   DEFAULT_TRACK_LENGTH,
   DEFAULT_HURDLES_COUNT,
+  MIN_HURDLES_COUNT,
+  MAX_HURDLES_COUNT,
 } from '../utils/caballosData';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
+import JokerWheelModal from './JokerWheelModal';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
 
@@ -68,8 +71,12 @@ function HurdleRevealModal({ hurdle, onClose }) {
         {/* Mensaje de Tropiezo */}
         <div className="w-full my-2.5 p-2.5 rounded-2xl bg-rose-950/50 border border-rose-500/50 text-center flex flex-col items-center gap-1 animate-shake">
           <div className="flex items-center gap-1.5 text-rose-300 font-black text-sm">
-            <span>💥</span>
-            <span>¡{horse.name} tropieza y retrocede!</span>
+            <span>{hurdle.sabotaged ? '💣' : '💥'}</span>
+            <span>
+              {hurdle.sabotaged
+                ? `¡SABOTAJE! Castiga al puntero ${horse.name}`
+                : `¡${horse.name} tropieza y retrocede!`}
+            </span>
           </div>
           <span className="text-xs text-stone-300">
             Cae de casilla <strong className="text-white">{hurdle.previousPos}</strong> a <strong className="text-rose-400 text-sm font-black">{hurdle.newPos}</strong> (-1 paso).
@@ -229,15 +236,9 @@ export default function CarreraCaballosGame({
   onBack,
   onFinish,
   onOpenSettings,
+  onRacePhaseChange = null,
 }) {
-  // Asegurar lista mínima de jugadores para jugar
-  const effectivePlayers =
-    players && players.length > 0
-      ? players
-      : [
-          { id: '1', name: 'Jugador 1', gender: 'hombre', animal: 'perro' },
-          { id: '2', name: 'Jugador 2', gender: 'mujer', animal: 'gato' },
-        ];
+  const effectivePlayers = players;
 
   const [savedSlice] = useState(() => loadGameSessionSlice('caballos'));
 
@@ -255,8 +256,37 @@ export default function CarreraCaballosGame({
 
   // Estados del juego
   const [phase, setPhase] = useState(() => manager.phase); // 'betting' | 'racing' | 'finished'
+  const [hurdlesCount, setHurdlesCount] = useState(() => manager.hurdlesCount);
+  const trackLength = hurdlesCount + 1;
   const [positions, setPositions] = useState(() => ({ ...manager.positions }));
   const [hurdles, setHurdles] = useState(() => manager.hurdles.map((h) => ({ ...h })));
+  const [activeJokers, setActiveJokers] = useState(() => [...(manager.activeJokers || [])]);
+  const [pendingJokerChoices, setPendingJokerChoices] = useState(() => [
+    ...(manager.pendingJokerChoices || []),
+  ]);
+  const [pendingJokerTarget, setPendingJokerTarget] = useState(
+    () => manager.pendingJokerTarget || null
+  );
+  const [pendingJokerMilestone, setPendingJokerMilestone] = useState(
+    () => manager.pendingJokerMilestone ?? null
+  );
+  const [showActiveJokersModal, setShowActiveJokersModal] = useState(false);
+  const [endedByLowPlayers, setEndedByLowPlayers] = useState(() =>
+    Boolean(manager.endedByLowPlayers)
+  );
+  const [betsRevision, setBetsRevision] = useState(0);
+
+  // Notificar a App.jsx la fase actual para bloquear incorporación durante 'racing' en SettingsModal
+  useEffect(() => {
+    if (onRacePhaseChange) onRacePhaseChange(phase);
+  }, [phase, onRacePhaseChange]);
+
+  const handleChangeHurdlesCount = (nextCount) => {
+    const updated = manager.setHurdlesCount(nextCount);
+    soundManager.playTick(650);
+    setHurdlesCount(updated);
+    setHurdles(manager.hurdles.map((h) => ({ ...h })));
+  };
   const [lastEvent, setLastEvent] = useState(() => savedSlice?.lastEvent || null);
   // autoRun es efímero: siempre inicia en false al recargar
   const [autoRun, setAutoRun] = useState(false);
@@ -322,6 +352,58 @@ export default function CarreraCaballosGame({
     return effectivePlayers[0]?.id || '1';
   });
 
+  // Sincronizar cambios de jugadores hechos desde Opciones (Añadir en apuestas / Retirar en cualquier momento)
+  useEffect(() => {
+    if (phase === 'betting') {
+      setDraftBets((prev) => {
+        const next = {};
+        effectivePlayers.forEach((p, idx) => {
+          const existing = prev[p.id];
+          next[p.id] = existing || {
+            horseId: HORSES[idx % HORSES.length].id,
+            sips: 2,
+            isAlSeco: false,
+          };
+        });
+        return next;
+      });
+      if (effectivePlayers.length > 0 && !effectivePlayers.some((p) => p.id === activeBetPlayerId)) {
+        setActiveBetPlayerId(effectivePlayers[0].id);
+      }
+      return;
+    }
+
+    if (phase === 'racing') {
+      const currentIds = new Set(effectivePlayers.map((p) => p.id));
+      const currentNames = new Set(effectivePlayers.map((p) => p.name));
+      const activeBets = manager.getBetsList();
+      let changed = false;
+      let endedLow = false;
+
+      for (const bet of activeBets) {
+        if (!currentIds.has(bet.playerId) && !currentNames.has(bet.playerName)) {
+          const res = manager.withdrawPlayer(bet.playerId);
+          changed = true;
+          if (res.endedByLowPlayers) endedLow = true;
+        }
+      }
+
+      if (changed) {
+        setBetsRevision((r) => r + 1);
+      }
+      if (endedLow) {
+        clearRaceFxTimers();
+        setAutoRun(false);
+        setPendingJokerChoices([]);
+        setPendingJokerTarget(null);
+        setPendingJokerMilestone(null);
+        setActiveHurdleModal(null);
+        setEndedByLowPlayers(true);
+        setPhase('finished');
+      }
+    }
+  }, [effectivePlayers, phase, manager]);
+
   // Persistir estado de Carrera de Caballos ante cada cambio relevante
   useEffect(() => {
     saveGameSessionSlice('caballos', {
@@ -332,11 +414,30 @@ export default function CarreraCaballosGame({
       activeHurdleModal,
       showWinnerModal,
     });
-  }, [manager, phase, positions, hurdles, draftBets, activeBetPlayerId, lastEvent, activeHurdleModal, showWinnerModal]);
+  }, [
+    manager,
+    phase,
+    hurdlesCount,
+    positions,
+    hurdles,
+    activeJokers,
+    pendingJokerChoices,
+    draftBets,
+    activeBetPlayerId,
+    lastEvent,
+    activeHurdleModal,
+    showWinnerModal,
+  ]);
 
   // Manejador del Auto-Run
   useEffect(() => {
-    if (autoRun && phase === 'racing' && !activeHurdleModal && !showWinnerModal) {
+    if (
+      autoRun &&
+      phase === 'racing' &&
+      !activeHurdleModal &&
+      !showWinnerModal &&
+      pendingJokerChoices.length === 0
+    ) {
       autoRunTimerRef.current = setInterval(() => {
         handleDrawCard();
       }, autoRunSpeed);
@@ -402,8 +503,9 @@ export default function CarreraCaballosGame({
     });
   };
 
-  // Confirmar todas las apuestas y largar la carrera
+  // Confirmar todas las apuestas y largar la carrera (requiere mínimo 1 jugador)
   const handleStartRace = () => {
+    if (effectivePlayers.length < 1 || manager.phase !== 'betting') return;
     soundManager.playRaceBell(); // 🔔 Campana de largada de hipódromo ("¡Ding-ding-ding!")
     effectivePlayers.forEach((p) => {
       const b = draftBets[p.id] || { horseId: 'corazones', sips: 2, isAlSeco: false };
@@ -412,6 +514,7 @@ export default function CarreraCaballosGame({
 
     manager.startRace();
     const snap = manager.getSnapshot();
+    setEndedByLowPlayers(false);
     setPhase('racing');
     setPositions(snap.positions);
     setHurdles(snap.hurdles);
@@ -419,7 +522,7 @@ export default function CarreraCaballosGame({
 
   // Destapar la siguiente carta
   const handleDrawCard = () => {
-    if (phase !== 'racing') return;
+    if (phase !== 'racing' || pendingJokerChoices.length > 0) return;
 
     soundManager.playHorseGallop(); // 🏇 Cascos de galope al avanzar
     const event = manager.drawNextCard();
@@ -429,14 +532,35 @@ export default function CarreraCaballosGame({
     setPositions({ ...snap.positions });
     setHurdles([...snap.hurdles]);
 
-    // Resaltar caballo que avanza
+    // Resaltar caballo que avanza (o tropiezo si se activó C01 Caballo Confundido)
     if (event.advancingHorse) {
-      setAdvancingHorseId(event.advancingHorse.id);
-      if (advanceFxTimerRef.current) clearTimeout(advanceFxTimerRef.current);
-      advanceFxTimerRef.current = setTimeout(() => {
-        advanceFxTimerRef.current = null;
-        setAdvancingHorseId(null);
-      }, 800);
+      if (event.isConfusedBacktrack) {
+        soundManager.playHurdleStumble();
+        setStumbledHorseId(event.advancingHorse.id);
+        if (stumbleFxTimerRef.current) clearTimeout(stumbleFxTimerRef.current);
+        stumbleFxTimerRef.current = setTimeout(() => {
+          stumbleFxTimerRef.current = null;
+          setStumbledHorseId(null);
+        }, 1200);
+      } else {
+        setAdvancingHorseId(event.advancingHorse.id);
+        if (advanceFxTimerRef.current) clearTimeout(advanceFxTimerRef.current);
+        advanceFxTimerRef.current = setTimeout(() => {
+          advanceFxTimerRef.current = null;
+          setAdvancingHorseId(null);
+        }, 800);
+      }
+    }
+
+    // Comprobar si se disparó un hito de Joker (x/3) -> abre Ruleta de Jokers
+    if (event.jokerMilestoneTriggered) {
+      if (autoRun) {
+        resumeAutoRunAfterModal.current = true;
+        setAutoRun(false);
+      }
+      setPendingJokerChoices([...event.jokerMilestoneTriggered.pool]);
+      setPendingJokerTarget(event.jokerMilestoneTriggered.targetJoker);
+      setPendingJokerMilestone(event.jokerMilestoneTriggered.milestone);
     }
 
     // Comprobar si se activó alguna valla (Paso 3 y 4: Revelación y Tropezón)
@@ -465,10 +589,30 @@ export default function CarreraCaballosGame({
     }
   };
 
-  // Cerrar modal de valla y retomar carrera si venía en autorun
+  // Cerrar modal de valla y retomar carrera si venía en autorun (y no hay Joker pendiente)
   const handleCloseHurdleModal = () => {
     setActiveHurdleModal(null);
-    if (resumeAutoRunAfterModal.current) {
+    if (resumeAutoRunAfterModal.current && pendingJokerChoices.length === 0) {
+      resumeAutoRunAfterModal.current = false;
+      if (resumeAutoTimerRef.current) clearTimeout(resumeAutoTimerRef.current);
+      resumeAutoTimerRef.current = setTimeout(() => {
+        resumeAutoTimerRef.current = null;
+        setAutoRun(true);
+      }, 400);
+    }
+  };
+
+  // Confirmar Joker sorteado por la Ruleta al cruzar un hito x/3
+  const handleSelectJoker = (jokerId) => {
+    const chosen = manager.selectJoker(jokerId);
+    if (!chosen) return;
+    soundManager.playSuccess();
+    setActiveJokers([...manager.activeJokers]);
+    setPendingJokerChoices([]);
+    setPendingJokerTarget(null);
+    setPendingJokerMilestone(null);
+
+    if (resumeAutoRunAfterModal.current && !activeHurdleModal) {
       resumeAutoRunAfterModal.current = false;
       if (resumeAutoTimerRef.current) clearTimeout(resumeAutoTimerRef.current);
       resumeAutoTimerRef.current = setTimeout(() => {
@@ -488,11 +632,18 @@ export default function CarreraCaballosGame({
     setAutoRun(false);
     setShowWinnerModal(false);
     setActiveHurdleModal(null);
+    setShowActiveJokersModal(false);
     manager.reset();
     const snap = manager.getSnapshot();
     setPhase('betting');
+    setEndedByLowPlayers(false);
+    setHurdlesCount(snap.hurdlesCount);
     setPositions(snap.positions);
     setHurdles(snap.hurdles);
+    setActiveJokers([]);
+    setPendingJokerChoices([]);
+    setPendingJokerTarget(null);
+    setPendingJokerMilestone(null);
     setLastEvent(null);
   };
 
@@ -545,8 +696,77 @@ export default function CarreraCaballosGame({
               💰 Fase 1: Casa de Apuestas
             </span>
             <p className="text-xs text-stone-300 mt-1">
-              Cada jugador debe elegir su caballo y definir sus sorbos (o arriesgar el <strong>Vaso al Seco</strong>).
+              Elige la cantidad de vallas y define el caballo y sorbos de cada jugador (o arriesga el <strong>Vaso al Seco</strong>).
             </p>
+          </div>
+
+          {/* Selector de Cantidad de Vallas (Predeterminado: 7, Mínimo: 4, Máximo: 12) */}
+          <div className="bg-[#191416] border border-amber-500/30 rounded-2xl px-3.5 py-2.5 mb-2.5 shadow-md">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm">🚧</span>
+                <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                  Cantidad de Vallas
+                </span>
+              </div>
+              <span className="text-[11px] font-bold text-stone-300 bg-black/50 px-2.5 py-0.5 rounded-full border border-stone-700">
+                <strong className="text-amber-300">{hurdlesCount}</strong> vallas • Meta en paso{' '}
+                <strong className="text-white">{trackLength}</strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleChangeHurdlesCount(hurdlesCount - 1)}
+                disabled={hurdlesCount <= MIN_HURDLES_COUNT}
+                className="w-8 h-8 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 font-black text-base border border-stone-700 transition cursor-pointer shrink-0"
+                aria-label="Disminuir vallas"
+              >
+                −
+              </button>
+
+              <input
+                type="range"
+                min={MIN_HURDLES_COUNT}
+                max={MAX_HURDLES_COUNT}
+                value={hurdlesCount}
+                onChange={(e) => handleChangeHurdlesCount(Number(e.target.value))}
+                className="flex-1 accent-amber-400 cursor-pointer"
+                aria-label="Cantidad de vallas"
+              />
+
+              <button
+                type="button"
+                onClick={() => handleChangeHurdlesCount(hurdlesCount + 1)}
+                disabled={hurdlesCount >= MAX_HURDLES_COUNT}
+                className="w-8 h-8 rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 font-black text-base border border-stone-700 transition cursor-pointer shrink-0"
+                aria-label="Aumentar vallas"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-[10px] text-stone-400 mt-1 px-0.5">
+              <span>Mín: {MIN_HURDLES_COUNT}</span>
+              <div className="flex items-center gap-1">
+                {[4, 7, 10, 12].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleChangeHurdlesCount(preset)}
+                    className={`px-2 py-0.5 rounded-md font-bold border transition cursor-pointer ${
+                      hurdlesCount === preset
+                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/60'
+                        : 'bg-stone-900/80 text-stone-400 border-stone-800 hover:text-stone-200'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <span>Máx: {MAX_HURDLES_COUNT}</span>
+            </div>
           </div>
 
           {/* Selector de Jugador para apostar (en móviles/tabs) */}
@@ -723,10 +943,15 @@ export default function CarreraCaballosGame({
           {/* Botón de Largada de la Carrera */}
           <button
             onClick={handleStartRace}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 hover:brightness-110 active:scale-98 text-stone-950 font-black text-sm sm:text-base border border-emerald-300 shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center justify-center gap-2"
+            disabled={effectivePlayers.length < 1}
+            className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed active:scale-98 text-stone-950 font-black text-sm sm:text-base border border-emerald-300 shadow-lg shadow-emerald-500/25 transition cursor-pointer flex items-center justify-center gap-2"
           >
             <span>🏁</span>
-            <span>¡CERRAR APUESTAS Y LARGAR CARRERA!</span>
+            <span>
+              {effectivePlayers.length < 1
+                ? 'Añade al menos 1 jugador en ⚙️ Opciones'
+                : '¡CERRAR APUESTAS Y LARGAR CARRERA!'}
+            </span>
           </button>
         </main>
       )}
@@ -751,24 +976,32 @@ export default function CarreraCaballosGame({
             </div>
           </div>
 
-          {/* MINI-PISTA DE VALLAS LATERALES (Visualización 3D de las 6 cartas de valla) */}
-          <div className="w-full bg-[#161214] border border-amber-500/30 rounded-xl px-2.5 py-1.5 mb-2 flex items-center justify-between text-xs">
-            <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
-              🚧 Vallas:
+          {/* MINI-PISTA DE VALLAS LATERALES (dinámica según cantidad elegida: 4 a 12) */}
+          <div className="w-full bg-[#161214] border border-amber-500/30 rounded-xl px-2.5 py-1.5 mb-2 flex items-center justify-between gap-2 text-xs">
+            <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider shrink-0">
+              🚧 Vallas ({hurdles.length}):
             </span>
-            <div className="flex items-center gap-1 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
               {hurdles.map((hurdle) => {
                 const isRevealed = hurdle.revealed;
+                const isJokerMilestone = (manager.jokerMilestones || []).includes(hurdle.step);
+                const jokerTriggered = (manager.triggeredJokerMilestones || []).includes(hurdle.step);
                 const hurdleHorse = isRevealed ? HORSES.find((h) => h.id === hurdle.card.suit) : null;
                 return (
                   <div
                     key={hurdle.step}
-                    className={`px-1.5 py-0.5 rounded-md border text-[10px] font-mono flex items-center gap-1 transition-all duration-300 select-none ${
+                    className={`px-1.5 py-0.5 rounded-md border text-[10px] font-mono flex items-center gap-1 transition-all duration-300 select-none shrink-0 ${
                       isRevealed
                         ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 font-black scale-105 shadow-sm shadow-rose-500/20'
+                        : isJokerMilestone
+                        ? 'bg-purple-950/60 border-purple-400/60 text-purple-200 font-bold'
                         : 'bg-stone-900/80 border-stone-700/60 text-stone-400 font-bold'
                     }`}
-                    title={isRevealed ? `${hurdle.card.name} (Paso ${hurdle.step})` : `Valla ${hurdle.step} Oculta`}
+                    title={
+                      isRevealed
+                        ? `${hurdle.card.name} (Paso ${hurdle.step})${isJokerMilestone ? ' • Hito Ruleta Joker' : ''}`
+                        : `Valla ${hurdle.step} Oculta${isJokerMilestone ? ' • 🎡 Hito Ruleta de Jokers' : ''}`
+                    }
                   >
                     {isRevealed ? (
                       <>
@@ -777,9 +1010,12 @@ export default function CarreraCaballosGame({
                       </>
                     ) : (
                       <>
-                        <span className="text-[9px]">🂠</span>
+                        <span className="text-[9px]">{isJokerMilestone ? '🎡' : '🂠'}</span>
                         <span>V{hurdle.step}</span>
                       </>
+                    )}
+                    {isJokerMilestone && jokerTriggered && (
+                      <span className="text-[8px] text-purple-300">✓</span>
                     )}
                   </div>
                 );
@@ -787,14 +1023,37 @@ export default function CarreraCaballosGame({
             </div>
           </div>
 
+          {/* Tira de Efectos activos (Jokers de mesa D-05) */}
+          {activeJokers.length > 0 && (
+            <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-1 mb-1 no-scrollbar">
+              <span className="text-[10px] font-black uppercase tracking-wider text-stone-400 shrink-0">
+                Efectos activos:
+              </span>
+              {activeJokers.map((joker, idx) => (
+                <React.Fragment key={joker.id}>
+                  {idx > 0 && <span className="text-stone-600 font-bold text-xs shrink-0">|</span>}
+                  <button
+                    type="button"
+                    onClick={() => setShowActiveJokersModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/40 text-[11px] font-bold text-purple-200 shrink-0 transition cursor-pointer"
+                    title={joker.description}
+                  >
+                    <span>{joker.icon}</span>
+                    <span>{joker.title}</span>
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+
           {/* LA PISTA: 4 CARRILES DE COLORES DISTINTOS */}
           <div className="w-full bg-[#120e10] border-2 border-amber-500/30 rounded-2xl p-2 sm:p-3 shadow-2xl flex flex-col gap-2 my-auto">
             {/* Cabecera de Casillas / Marcador de Pista */}
             <div className="flex items-center justify-between text-[10px] font-bold text-stone-400 uppercase px-2 border-b border-stone-800 pb-1">
               <span>🚩 Partida (0)</span>
               <div className="flex gap-4 sm:gap-6">
-                <span>Vallas (1-6)</span>
-                <span className="text-amber-400 font-black">🏆 Meta (7)</span>
+                <span>Vallas (1-{hurdlesCount})</span>
+                <span className="text-amber-400 font-black">🏆 Meta ({trackLength})</span>
               </div>
             </div>
 
@@ -852,21 +1111,28 @@ export default function CarreraCaballosGame({
 
                   {/* Pista física con casillas y caballo avanzando */}
                   <div className="relative h-8 sm:h-9 bg-black/60 rounded-lg border border-white/10 overflow-hidden flex items-center px-1">
-                    {/* Líneas divisorias de casillas (0 a 7) */}
-                    <div className="absolute inset-0 grid grid-cols-8 divide-x divide-white/5 pointer-events-none">
-                      <div className="h-full" />
-                      <div className="h-full bg-stone-900/30" />
-                      <div className="h-full" />
-                      <div className="h-full bg-stone-900/30" />
-                      <div className="h-full" />
-                      <div className="h-full bg-stone-900/30" />
-                      <div className="h-full" />
-                      <div className="h-full bg-amber-500/15 border-l-2 border-amber-400/80" />
+                    {/* Líneas divisorias de casillas (0 a trackLength) */}
+                    <div
+                      className="absolute inset-0 grid divide-x divide-white/5 pointer-events-none"
+                      style={{ gridTemplateColumns: `repeat(${trackLength + 1}, minmax(0, 1fr))` }}
+                    >
+                      {Array.from({ length: trackLength + 1 }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          className={
+                            idx === trackLength
+                              ? 'h-full bg-amber-500/15 border-l-2 border-amber-400/80'
+                              : idx % 2 === 1
+                              ? 'h-full bg-stone-900/30'
+                              : 'h-full'
+                          }
+                        />
+                      ))}
                     </div>
 
                     {/* Vallas laterales colocadas en la pista */}
                     {hurdles.map((hurdle) => {
-                      const hurdleLeftPercent = (hurdle.step / DEFAULT_TRACK_LENGTH) * 87.5;
+                      const hurdleLeftPercent = (hurdle.step / (trackLength + 1)) * 100;
                       return (
                         <div
                           key={hurdle.step}
@@ -884,7 +1150,7 @@ export default function CarreraCaballosGame({
                     {/* Ficha / Caballo con animación de avance */}
                     <div
                       style={{
-                        left: `${Math.min(100, (currentPos / DEFAULT_TRACK_LENGTH) * 88)}%`,
+                        left: `${Math.min(92, (currentPos / (trackLength + 1)) * 100)}%`,
                         transition: 'left 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
                       }}
                       className="absolute z-20 flex items-center gap-1 select-none pointer-events-none"
@@ -940,19 +1206,56 @@ export default function CarreraCaballosGame({
                 🎙️ Relator del Hipódromo:
               </span>
               <p className="text-xs text-stone-200 truncate">
-                {lastEvent?.isFinished
+                {endedByLowPlayers
+                  ? '⚠️ Carrera finalizada: todos los jugadores se retiraron (mínimo 1 jugador activo).'
+                  : lastEvent?.isFinished
                   ? `🏆 ¡${lastEvent.winner.name} cruzó la meta y es el GANADOR!`
+                  : lastEvent?.isConfusedBacktrack && lastEvent?.advancingHorse
+                  ? `😵 ¡Caballo Confundido! ${lastEvent.advancingHorse.name} retrocede a casilla ${lastEvent.newPosition}.`
                   : lastEvent?.advancingHorse
                   ? `${lastEvent.advancingHorse.name} avanza a casilla ${lastEvent.newPosition}.`
                   : '¡Partieron! Presiona "Destapar Carta" o activa Auto-Run.'}
               </p>
 
-              {/* Mensaje de regalo de sorbos */}
+              {/* Mensaje de regalo o castigo de sorbos (con Jokers aplicados) */}
               {lastEvent?.advanceGiftInfo?.backers?.length > 0 && !lastEvent?.isFinished && (
-                <span className="text-[11px] text-emerald-400 font-bold block truncate">
-                  🥂 {lastEvent.advanceGiftInfo.backers.map((b) => b.playerName).join(', ')}{' '}
-                  regala {lastEvent.advanceGiftInfo.sipsPerBacker}{' '}
-                  {lastEvent.advanceGiftInfo.sipsPerBacker === 1 ? 'sorbo' : 'sorbos'} a la mesa!
+                <span
+                  className={`text-[11px] font-bold block truncate ${
+                    lastEvent.advanceGiftInfo.isConfusedBacktrack
+                      ? 'text-rose-400'
+                      : 'text-emerald-400'
+                  }`}
+                >
+                  {lastEvent.advanceGiftInfo.isConfusedBacktrack ? (
+                    <>
+                      😵🍻 {lastEvent.advanceGiftInfo.backers.map((b) => b.playerName).join(', ')}{' '}
+                      debe beber {lastEvent.advanceGiftInfo.sipsPerBacker}{' '}
+                      {lastEvent.advanceGiftInfo.sipsPerBacker === 1 ? 'sorbo' : 'sorbos'} (en vez de regalar)!
+                    </>
+                  ) : (
+                    <>
+                      🥂 {lastEvent.advanceGiftInfo.backers.map((b) => b.playerName).join(', ')}{' '}
+                      regala {lastEvent.advanceGiftInfo.sipsPerBacker}{' '}
+                      {lastEvent.advanceGiftInfo.sipsPerBacker === 1 ? 'sorbo' : 'sorbos'} a la mesa!
+                    </>
+                  )}
+                </span>
+              )}
+
+              {/* Aviso de Jokers activados / Bolsa de hielo / Reposición de mazo */}
+              {lastEvent?.advanceGiftInfo?.activatedJokers?.length > 0 && (
+                <span className="text-[10px] text-purple-300 font-bold block truncate">
+                  ✨ Efectos activos:{' '}
+                  {lastEvent.advanceGiftInfo.activatedJokers.map((j) => j.title).join(' | ')}
+                  {lastEvent.advanceGiftInfo.iceMouthActive
+                    ? ' • 🧊 Con hielo o comida en la boca'
+                    : ''}
+                </span>
+              )}
+
+              {lastEvent?.deckReshuffled && (
+                <span className="text-[10px] text-amber-300 font-bold block truncate">
+                  🔄 Mazo agotado: se repuso y rebarajó automáticamente sin reiniciar la carrera.
                 </span>
               )}
 
@@ -992,13 +1295,15 @@ export default function CarreraCaballosGame({
               </>
             ) : (
               <div className="w-full flex items-center gap-2">
-                <button
-                  onClick={() => setShowWinnerModal(true)}
-                  className="flex-1 py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <span>🏆</span>
-                  <span>Ver Podio y Cobros</span>
-                </button>
+                {!endedByLowPlayers && manager.winner && (
+                  <button
+                    onClick={() => setShowWinnerModal(true)}
+                    className="flex-1 py-2.5 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>🏆</span>
+                    <span>Ver Podio y Cobros</span>
+                  </button>
+                )}
                 <button
                   onClick={handleResetRace}
                   className="flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:brightness-110 active:scale-95 text-stone-950 font-black text-xs border border-amber-300 shadow-md shadow-amber-500/20 transition cursor-pointer flex items-center justify-center gap-1.5"
@@ -1020,6 +1325,76 @@ export default function CarreraCaballosGame({
           hurdle={activeHurdleModal}
           onClose={handleCloseHurdleModal}
         />
+      )}
+
+      {/* Modal de Ruleta de Jokers al alcanzar columna x/3 (todos los Jokers girando) */}
+      <JokerWheelModal
+        isOpen={!activeHurdleModal && Boolean(pendingJokerTarget) && phase === 'racing'}
+        milestone={pendingJokerMilestone}
+        jokersPool={pendingJokerChoices}
+        targetJoker={pendingJokerTarget}
+        onConfirmJoker={handleSelectJoker}
+      />
+
+      {/* Modal de Consulta de Jokers Activos en Carrera */}
+      {showActiveJokersModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
+          onClick={() => setShowActiveJokersModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-[#161218] border-2 border-purple-500/60 rounded-3xl p-5 shadow-2xl max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3 mb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🃏</span>
+                <h3 className="font-display font-black text-base text-purple-300">
+                  Jokers Activos en la Pista ({activeJokers.length}/3)
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowActiveJokersModal(false)}
+                className="text-stone-400 hover:text-white font-bold p-1 rounded-lg cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
+              {activeJokers.map((joker) => (
+                <div
+                  key={joker.id}
+                  className="bg-black/45 border border-purple-500/30 rounded-2xl p-3 flex items-start gap-3 text-xs"
+                >
+                  <span className="text-2xl p-1.5 bg-purple-950/70 rounded-xl shrink-0">
+                    {joker.icon}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <strong className="text-purple-200 font-black text-sm">{joker.title}</strong>
+                      {joker.milestone && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                          Columna {joker.milestone}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-stone-300 mt-0.5 leading-snug">{joker.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={() => setShowActiveJokersModal(false)}
+              className="mt-4 w-full py-2.5 bg-purple-500 hover:bg-purple-400 text-stone-950 font-black rounded-xl text-xs uppercase tracking-wider transition cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
       )}
 
       {showWinnerModal && manager.winner && (

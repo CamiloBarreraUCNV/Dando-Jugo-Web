@@ -12,6 +12,54 @@
  *    - Los que apostaron a los caballos perdedores beben sus sorbos apostados.
  */
 
+import {
+  TABLE_JOKERS,
+  MAX_ACTIVE_TABLE_JOKERS,
+  pickWeightedCandidates,
+  createInitialTableModifierState,
+  resolveTableModifiers,
+} from './jokersAbilitiesEngine';
+
+// Jokers exclusivos de Carrera de Caballos (sin M01, M02 ni M04; suma C01 y C02)
+const EXCLUDED_CABALLOS_JOKER_IDS = new Set(['M01', 'M02', 'M04']);
+
+export const CABALLOS_EXCLUSIVE_JOKERS = [
+  {
+    id: 'C01',
+    code: 'C01',
+    author: 'caballos',
+    kind: 'race_modifier',
+    title: 'Caballo Confundido',
+    icon: '😵',
+    rarity: 'poco_comun',
+    badge: '10% · Retrocede',
+    probability: 0.10,
+    description:
+      'Tiene 10% de probabilidad de que el caballo, en vez de avanzar, retroceda 1 casilla (quienes apostaron por él, en vez de regalar sorbos, deben beberlos).',
+  },
+  {
+    id: 'C02',
+    code: 'C02',
+    author: 'caballos',
+    kind: 'race_rule',
+    title: 'Sabotaje',
+    icon: '💣',
+    rarity: 'raro',
+    badge: 'Vallas al 1.°',
+    probability: 1.0,
+    description: 'Las vallas ahora solo hacen retroceder al caballo que va primero.',
+  },
+];
+
+export const CABALLOS_JOKERS = [
+  ...TABLE_JOKERS.filter((j) => !EXCLUDED_CABALLOS_JOKER_IDS.has(j.id)),
+  ...CABALLOS_EXCLUSIVE_JOKERS,
+];
+
+const CABALLOS_JOKER_BY_ID = new Map(CABALLOS_JOKERS.map((j) => [j.id, j]));
+
+export { TABLE_JOKERS };
+
 // 1. Identidad de los 4 Caballos Competidores (4 Colores Distintos)
 export const HORSES = [
   {
@@ -84,9 +132,11 @@ export const HORSES = [
   },
 ];
 
-// Longitud por defecto de la pista (casillas para ganar)
-export const DEFAULT_TRACK_LENGTH = 7; // Pasos de 0 a 7 (la meta es el paso 7)
-export const DEFAULT_HURDLES_COUNT = 6; // Vallas en los pasos 1, 2, 3, 4, 5 y 6
+// Configuración de vallas y longitud de pista (Predeterminado: 7 vallas, Mínimo: 4, Máximo: 12)
+export const MIN_HURDLES_COUNT = 4;
+export const MAX_HURDLES_COUNT = 12;
+export const DEFAULT_HURDLES_COUNT = 7; // Vallas en los pasos 1..7
+export const DEFAULT_TRACK_LENGTH = DEFAULT_HURDLES_COUNT + 1; // Pasos de 0 a 8 (meta en paso 8)
 
 export const SUIT_NAMES = {
   corazones: 'Corazones',
@@ -130,6 +180,57 @@ export function createDeck() {
   return deck;
 }
 
+/**
+ * Genera el mazo escalado para la carrera: exactamente 2 * x cartas por pinta (sin Ases),
+ * donde x = trackLength (cuenta la meta; x - 1 es la cantidad de vallas).
+ */
+export function createScaledRaceDeck(trackLength = DEFAULT_TRACK_LENGTH) {
+  const x = Math.max(MIN_HURDLES_COUNT + 1, Math.floor(trackLength) || DEFAULT_TRACK_LENGTH);
+  const perSuit = 2 * x;
+  const suits = ['corazones', 'diamantes', 'treboles', 'picas'];
+  const nonAceValues = [
+    { value: '2', name: 'Dos', rank: 2 },
+    { value: '3', name: 'Tres', rank: 3 },
+    { value: '4', name: 'Cuatro', rank: 4 },
+    { value: '5', name: 'Cinco', rank: 5 },
+    { value: '6', name: 'Seis', rank: 6 },
+    { value: '7', name: 'Siete', rank: 7 },
+    { value: '8', name: 'Ocho', rank: 8 },
+    { value: '9', name: 'Nueve', rank: 9 },
+    { value: '10', name: 'Diez', rank: 10 },
+    { value: 'J', name: 'Jota', rank: 11 },
+    { value: 'Q', name: 'Reina', rank: 12 },
+    { value: 'K', name: 'Rey', rank: 13 },
+  ];
+
+  const deck = [];
+  suits.forEach((suit) => {
+    for (let i = 0; i < perSuit; i++) {
+      const val = nonAceValues[i % nonAceValues.length];
+      const copyNum = Math.floor(i / nonAceValues.length) + 1;
+      deck.push({
+        id: copyNum === 1 ? `${suit}_${val.value}` : `${suit}_${val.value}_c${copyNum}`,
+        suit,
+        value: val.value,
+        name: `${val.name} de ${SUIT_NAMES[suit]}`,
+        rank: val.rank,
+      });
+    }
+  });
+
+  return deck;
+}
+
+/**
+ * Calcula las columnas hito (x/3) donde los 4 caballos disparan elección de 1 de 3 Jokers.
+ * Disparo único por hito; excluye 0 y la meta (x).
+ */
+export function getJokerMilestones(trackLength = DEFAULT_TRACK_LENGTH) {
+  const x = Math.max(MIN_HURDLES_COUNT + 1, Math.floor(trackLength) || DEFAULT_TRACK_LENGTH);
+  const raw = [Math.floor(x / 3), Math.floor((2 * x) / 3)];
+  return [...new Set(raw.filter((m) => m >= 1 && m < x))];
+}
+
 // Barajado Fisher-Yates
 export function shuffleDeck(deck) {
   const array = [...deck];
@@ -144,10 +245,50 @@ export function shuffleDeck(deck) {
  * Gestor del Motor de Carrera de Caballos
  */
 export class CaballosRaceManager {
-  constructor({ trackLength = DEFAULT_TRACK_LENGTH, hurdlesCount = DEFAULT_HURDLES_COUNT } = {}) {
-    this.trackLength = trackLength;
-    this.hurdlesCount = Math.min(hurdlesCount, trackLength - 1);
+  constructor({ trackLength, hurdlesCount = DEFAULT_HURDLES_COUNT } = {}) {
+    const clampedHurdles = Math.max(
+      MIN_HURDLES_COUNT,
+      Math.min(MAX_HURDLES_COUNT, Math.floor(hurdlesCount) || DEFAULT_HURDLES_COUNT)
+    );
+    this.hurdlesCount = clampedHurdles;
+    this.trackLength = Number.isInteger(trackLength)
+      ? Math.max(clampedHurdles + 1, trackLength)
+      : clampedHurdles + 1;
     this.reset();
+  }
+
+  /**
+   * Construye el mazo escalado (2 * x por pinta) y separa las cartas de vallas (x - 1)
+   */
+  _buildDeckAndHurdles() {
+    const scaledDeck = shuffleDeck(createScaledRaceDeck(this.trackLength));
+    this.hurdles = [];
+    for (let i = 0; i < this.hurdlesCount; i++) {
+      const card = scaledDeck.pop();
+      this.hurdles.push({
+        step: i + 1,
+        card,
+        revealed: false,
+      });
+    }
+    this.raceDeck = scaledDeck;
+    this.discardPile = [];
+    this.jokerMilestones = getJokerMilestones(this.trackLength);
+  }
+
+  /**
+   * Ajusta la cantidad de vallas (4 a 12) durante la fase de apuestas sin perder apuestas registradas
+   */
+  setHurdlesCount(count) {
+    if (this.phase !== 'betting') return this.hurdlesCount;
+    const clamped = Math.max(
+      MIN_HURDLES_COUNT,
+      Math.min(MAX_HURDLES_COUNT, Math.floor(count) || DEFAULT_HURDLES_COUNT)
+    );
+    this.hurdlesCount = clamped;
+    this.trackLength = clamped + 1;
+    this._buildDeckAndHurdles();
+    return this.hurdlesCount;
   }
 
   /**
@@ -157,7 +298,18 @@ export class CaballosRaceManager {
     this.phase = 'betting'; // 'betting' | 'racing' | 'finished'
     this.winner = null;
     this.results = null;
+    this.endedByLowPlayers = false;
+    this.withdrawnPlayers = [];
     this.history = []; // Historial de eventos turnos/vallas
+    this.deckReshuffledCount = 0;
+
+    // Estado de Jokers de mesa (D-05)
+    this.activeJokers = [];
+    this.pendingJokerChoices = [];
+    this.pendingJokerTarget = null;
+    this.pendingJokerMilestone = null;
+    this.triggeredJokerMilestones = [];
+    this.modifierState = createInitialTableModifierState();
 
     // Posición inicial de cada caballo: paso 0
     this.positions = {
@@ -170,29 +322,73 @@ export class CaballosRaceManager {
     // Apuestas de los jugadores: { [playerId]: { playerId, playerName, horseId, sipsBet } }
     this.bets = {};
 
-    // 1. Crear baraja completa y extraer los 4 Ases (los competidores)
-    const rawDeck = createDeck();
-    const aces = rawDeck.filter((c) => c.value === 'A');
-    const remainingDeck = rawDeck.filter((c) => c.value !== 'A');
+    // Crear mazo escalado (2 * x por pinta) y vallas (x - 1)
+    this._buildDeckAndHurdles();
+  }
 
-    // 2. Barajar las 48 cartas restantes
-    const shuffledRemaining = shuffleDeck(remainingDeck);
+  /**
+   * Resuelve la elección de 1 entre 3 Jokers al cruzar un hito x/3 (sin alterar mazo ni posiciones)
+   */
+  selectJoker(jokerId, chosenBy = null) {
+    const fromPending = this.pendingJokerChoices.find((j) => j.id === jokerId);
+    const baseJoker = fromPending || CABALLOS_JOKER_BY_ID.get(jokerId);
+    if (!baseJoker) return null;
 
-    // 3. Separar las cartas de vallas (tantas como hurdlesCount)
-    // Se colocan en los pasos 1, 2, 3, ... hurdlesCount
-    this.hurdles = [];
-    for (let i = 0; i < this.hurdlesCount; i++) {
-      const card = shuffledRemaining.pop();
-      this.hurdles.push({
-        step: i + 1,
-        card,
-        revealed: false,
+    const alreadyActive = this.activeJokers.some((j) => j.id === baseJoker.id);
+    const resolved = {
+      ...baseJoker,
+      milestone: this.pendingJokerMilestone,
+      chosenBy: chosenBy || null,
+    };
+
+    if (!alreadyActive && this.activeJokers.length < MAX_ACTIVE_TABLE_JOKERS) {
+      this.activeJokers = [...this.activeJokers, resolved];
+    }
+
+    this.pendingJokerChoices = [];
+    this.pendingJokerTarget = null;
+    this.pendingJokerMilestone = null;
+    return resolved;
+  }
+
+  /**
+   * Retira a un jugador en cualquier momento.
+   * Si durante la carrera queda bajo el mínimo (< 1 apostador activo), finaliza la partida.
+   */
+  withdrawPlayer(playerId) {
+    const existingBet = this.bets[playerId];
+    if (existingBet) {
+      delete this.bets[playerId];
+      if (!this.withdrawnPlayers.some((p) => p.playerId === playerId)) {
+        this.withdrawnPlayers.push({
+          playerId,
+          playerName: existingBet.playerName,
+          horseId: existingBet.horseId,
+        });
+      }
+      this.history.push({
+        type: 'player_withdrawn',
+        playerId,
+        text: `🚪 ${existingBet.playerName} se retiró de la carrera.`,
       });
     }
 
-    // 4. El resto de cartas forman el mazo de avance de carrera
-    this.raceDeck = shuffledRemaining;
-    this.discardPile = [];
+    const activeBetsCount = Object.keys(this.bets).length;
+    if (this.phase === 'racing' && activeBetsCount < 1) {
+      this.phase = 'finished';
+      this.endedByLowPlayers = true;
+      this.winner = null;
+      this.results = null;
+      this.pendingJokerChoices = [];
+      this.pendingJokerMilestone = null;
+      this.history.push({
+        type: 'ended_low_players',
+        text: '⚠️ La carrera finalizó porque quedaron menos de 1 jugador activo.',
+      });
+      return { endedByLowPlayers: true, activeBetsCount: 0 };
+    }
+
+    return { endedByLowPlayers: false, activeBetsCount };
   }
 
   /**
@@ -268,19 +464,22 @@ export class CaballosRaceManager {
    * 
    * @returns {Object} Detalle de lo sucedido en este turno
    */
-  drawNextCard() {
+  drawNextCard(rng = Math.random) {
     if (this.phase !== 'racing') {
       return { phase: this.phase, isFinished: this.phase === 'finished' };
     }
 
-    // Si el mazo se agota, se rebaraja el descarte; si ambos estuvieran vacíos, reconstruimos cartas de carrera sin los Ases ni vallas
+    // Si el mazo se agota, se rebaraja el descarte; si ambos estuvieran vacíos, reconstruimos el mazo escalado (2 * x por pinta) sin vallas
+    let deckReshuffled = false;
     if (this.raceDeck.length === 0) {
+      deckReshuffled = true;
+      this.deckReshuffledCount += 1;
       if (this.discardPile.length > 0) {
         this.raceDeck = shuffleDeck(this.discardPile);
         this.discardPile = [];
       } else {
         const hurdleIds = new Set((this.hurdles || []).map((h) => h.card?.id));
-        const rebuilt = createDeck().filter((c) => c.value !== 'A' && !hurdleIds.has(c.id));
+        const rebuilt = createScaledRaceDeck(this.trackLength).filter((c) => !hurdleIds.has(c.id));
         this.raceDeck = shuffleDeck(rebuilt);
       }
     }
@@ -291,18 +490,42 @@ export class CaballosRaceManager {
 
     const advancingSuit = drawnCard.suit;
     const advancingHorse = HORSES.find((h) => h.id === advancingSuit);
+    const activeJokerIds = this.activeJokers.map((j) => j.id);
+    const hasConfusedHorse = activeJokerIds.includes('C01');
+    const hasSabotage = activeJokerIds.includes('C02');
 
-    // 2. Avanzar el caballo correspondiente 1 paso
-    this.positions[advancingSuit] += 1;
+    // 2. Avanzar o retroceder (C01 Caballo Confundido: 10% retrocede 1 casilla y beben en vez de regalar)
+    const isConfusedBacktrack = hasConfusedHorse && rng() < 0.10;
+    if (isConfusedBacktrack) {
+      this.positions[advancingSuit] = Math.max(0, this.positions[advancingSuit] - 1);
+    } else {
+      this.positions[advancingSuit] += 1;
+    }
     const newPosition = this.positions[advancingSuit];
 
-    // Regla de Regalo por Avance:
-    // Quienes apostaron por este caballo regalan sorbos (valor actual según vallas reveladas)
-    const currentSipsToGive = this.getSipsPerAdvance();
+    // Regla de Regalo por Avance + Evaluación de Jokers de mesa (D-05)
+    const baseSipsToGive = this.getSipsPerAdvance();
+    const modResult = resolveTableModifiers({
+      base: baseSipsToGive,
+      activeJokerIds,
+      modifierState: this.modifierState,
+      rng,
+    });
+    this.modifierState = modResult.nextModifierState;
+    const currentSipsToGive = modResult.holderTotal;
     const backers = this.getBetsList().filter((b) => b.horseId === advancingSuit);
+    const activatedJokersList = (modResult.trace || []).filter((t) => t.activated);
+    if (isConfusedBacktrack) {
+      activatedJokersList.unshift({ id: 'C01', title: 'Caballo Confundido', activated: true });
+    }
 
     const advanceGiftInfo = {
+      baseSipsPerBacker: baseSipsToGive,
       sipsPerBacker: currentSipsToGive,
+      shots: modResult.shots || 0,
+      iceMouthActive: Boolean(modResult.iceMouthActive),
+      isConfusedBacktrack,
+      activatedJokers: activatedJokersList,
       backers: backers.map((b) => ({
         playerId: b.playerId,
         playerName: b.playerName,
@@ -315,15 +538,18 @@ export class CaballosRaceManager {
       card: drawnCard,
       advancingHorse,
       newPosition,
+      isConfusedBacktrack,
       advanceGiftInfo,
       hurdlesTriggered: [],
+      jokerMilestoneTriggered: null,
+      deckReshuffled,
       winner: null,
       isFinished: false,
-      sipsPerAdvanceNext: currentSipsToGive,
+      sipsPerAdvanceNext: baseSipsToGive,
     };
 
     // 3. ¿El caballo cruzó la meta?
-    if (newPosition >= this.trackLength) {
+    if (!isConfusedBacktrack && newPosition >= this.trackLength) {
       this.phase = 'finished';
       this.winner = advancingHorse;
       this.results = this.calculateSettlement(advancingHorse.id);
@@ -343,7 +569,7 @@ export class CaballosRaceManager {
       return turnEvent;
     }
 
-    // 4. Si aún no termina, verificar si todos los 4 caballos han superado alguna valla
+    // 4. Si aún no termina, verificar hitos de vallas y hitos de Joker (x/3) cuando los 4 caballos alcanzan la columna
     const minPosition = Math.min(
       this.positions.corazones,
       this.positions.diamantes,
@@ -351,18 +577,63 @@ export class CaballosRaceManager {
       this.positions.picas
     );
 
+    // Verificar hitos únicos de Joker (x/3) antes del retroceso por valla para garantizar disparo al llegar los 4 caballos
+    if (
+      !this.pendingJokerTarget &&
+      this.activeJokers.length < MAX_ACTIVE_TABLE_JOKERS
+    ) {
+      for (const milestone of this.jokerMilestones || []) {
+        if (minPosition >= milestone && !this.triggeredJokerMilestones.includes(milestone)) {
+          this.triggeredJokerMilestones.push(milestone);
+          const activeIds = this.activeJokers.map((j) => j.id);
+          const availablePool = CABALLOS_JOKERS.filter((j) => !activeIds.includes(j.id)).map((j) => ({
+            ...j,
+          }));
+          const [rolledJoker] = pickWeightedCandidates(CABALLOS_JOKERS, 1, activeIds, rng);
+          if (rolledJoker) {
+            this.pendingJokerChoices = availablePool;
+            this.pendingJokerTarget = rolledJoker;
+            this.pendingJokerMilestone = milestone;
+            turnEvent.jokerMilestoneTriggered = {
+              milestone,
+              pool: availablePool,
+              targetJoker: rolledJoker,
+            };
+            this.history.push({
+              type: 'joker_milestone',
+              milestone,
+              text: `🎡 ¡Hito de pista (columna ${milestone}) alcanzado por los 4 caballos! Giren la Ruleta de Jokers.`,
+            });
+          }
+          break;
+        }
+      }
+    }
+
     // Revisar vallas que aún no se han revelado
     for (const hurdle of this.hurdles) {
       if (!hurdle.revealed && minPosition >= hurdle.step) {
         // ¡Se activa la valla!
         hurdle.revealed = true;
-        const hurdleSuit = hurdle.card.suit;
-        const penalizedHorse = HORSES.find((h) => h.id === hurdleSuit);
+        let targetSuit = hurdle.card.suit;
+        let sabotaged = false;
 
-        // El caballo del palo de la valla tropieza y retrocede 1 paso (mínimo 0)
-        const previousPos = this.positions[hurdleSuit];
-        this.positions[hurdleSuit] = Math.max(0, this.positions[hurdleSuit] - 1);
-        const penalizedNewPos = this.positions[hurdleSuit];
+        // C02 Sabotaje: las vallas ahora solo hacen retroceder al caballo que va primero
+        if (hasSabotage) {
+          const leaderInfo = this.getLeader();
+          if (leaderInfo.horses.length > 0) {
+            const matchingLeader = leaderInfo.horses.find((h) => h.id === hurdle.card.suit);
+            targetSuit = (matchingLeader || leaderInfo.horses[0]).id;
+            sabotaged = true;
+          }
+        }
+
+        const penalizedHorse = HORSES.find((h) => h.id === targetSuit);
+
+        // El caballo penalizado tropieza y retrocede 1 paso (mínimo 0)
+        const previousPos = this.positions[targetSuit];
+        this.positions[targetSuit] = Math.max(0, this.positions[targetSuit] - 1);
+        const penalizedNewPos = this.positions[targetSuit];
 
         // El valor por avance aumenta para los siguientes turnos
         const newSipsValue = this.getSipsPerAdvance();
@@ -375,6 +646,7 @@ export class CaballosRaceManager {
           previousPos,
           newPos: penalizedNewPos,
           newSipsValue,
+          sabotaged,
         };
 
         turnEvent.hurdlesTriggered.push(hurdleTrigger);
@@ -384,7 +656,10 @@ export class CaballosRaceManager {
           step: hurdle.step,
           card: hurdle.card,
           horse: penalizedHorse,
-          text: `🚧 ¡Valla ${hurdle.step} revelada! Salió ${hurdle.card.name}. ¡${penalizedHorse.name} tropieza y retrocede a la casilla ${penalizedNewPos}! ¡A partir de ahora, cada avance vale ${newSipsValue} sorbos para regalar!`,
+          sabotaged,
+          text: sabotaged
+            ? `💣 ¡Sabotaje en Valla ${hurdle.step}! Castiga al puntero ${penalizedHorse.name}, que retrocede a la casilla ${penalizedNewPos}. ¡Cada avance vale ahora ${newSipsValue} sorbos!`
+            : `🚧 ¡Valla ${hurdle.step} revelada! Salió ${hurdle.card.name}. ¡${penalizedHorse.name} tropieza y retrocede a la casilla ${penalizedNewPos}! ¡A partir de ahora, cada avance vale ${newSipsValue} sorbos para regalar!`,
         });
       }
     }
@@ -487,13 +762,23 @@ export class CaballosRaceManager {
     return {
       phase: this.phase,
       trackLength: this.trackLength,
+      hurdlesCount: this.hurdlesCount,
       positions: { ...this.positions },
       hurdles: this.hurdles.map((h) => ({ ...h })),
       bets: this.getBetsList(),
       cardsRemaining: this.raceDeck.length,
       cardsDiscarded: this.discardPile.length,
+      deckReshuffledCount: this.deckReshuffledCount,
+      activeJokers: [...this.activeJokers],
+      pendingJokerChoices: [...this.pendingJokerChoices],
+      pendingJokerTarget: this.pendingJokerTarget ? { ...this.pendingJokerTarget } : null,
+      pendingJokerMilestone: this.pendingJokerMilestone,
+      jokerMilestones: [...(this.jokerMilestones || [])],
+      triggeredJokerMilestones: [...this.triggeredJokerMilestones],
       winner: this.winner,
       results: this.results,
+      endedByLowPlayers: this.endedByLowPlayers,
+      withdrawnPlayers: [...this.withdrawnPlayers],
       leader: this.getLeader(),
       sipsPerAdvance: this.getSipsPerAdvance(),
     };
@@ -539,23 +824,47 @@ export class CaballosRaceManager {
       })),
       raceDeck: this.raceDeck.map((c) => c.id),
       discardPile: this.discardPile.map((c) => c.id),
+      deckReshuffledCount: this.deckReshuffledCount,
       bets: this.bets,
+      activeJokers: this.activeJokers.map((j) => ({
+        id: j.id,
+        milestone: j.milestone ?? null,
+        chosenBy: j.chosenBy ?? null,
+      })),
+      pendingJokerChoices: this.pendingJokerChoices.map((j) => j.id),
+      pendingJokerTargetId: this.pendingJokerTarget ? this.pendingJokerTarget.id : null,
+      pendingJokerMilestone: this.pendingJokerMilestone,
+      triggeredJokerMilestones: [...this.triggeredJokerMilestones],
+      modifierState: { ...this.modifierState },
       winnerId: this.winner ? this.winner.id : null,
       results: this.results,
+      endedByLowPlayers: Boolean(this.endedByLowPlayers),
+      withdrawnPlayers: [...this.withdrawnPlayers],
     };
   }
 
   /**
-   * Restaura una carrera guardada sin perder posiciones, vallas ni mazo
+   * Restaura una carrera guardada sin perder posiciones, vallas, mazo ni Jokers
    */
   restore(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') return false;
 
-    const byId = new Map(createDeck().map((c) => [c.id, c]));
-
     this.phase = ['betting', 'racing', 'finished'].includes(snapshot.phase) ? snapshot.phase : 'betting';
-    this.trackLength = Number.isInteger(snapshot.trackLength) ? snapshot.trackLength : DEFAULT_TRACK_LENGTH;
-    this.hurdlesCount = Number.isInteger(snapshot.hurdlesCount) ? snapshot.hurdlesCount : DEFAULT_HURDLES_COUNT;
+    this.hurdlesCount = Number.isInteger(snapshot.hurdlesCount)
+      ? Math.max(MIN_HURDLES_COUNT, Math.min(MAX_HURDLES_COUNT, snapshot.hurdlesCount))
+      : DEFAULT_HURDLES_COUNT;
+    this.trackLength = Number.isInteger(snapshot.trackLength)
+      ? Math.max(this.hurdlesCount + 1, snapshot.trackLength)
+      : this.hurdlesCount + 1;
+    this.jokerMilestones = getJokerMilestones(this.trackLength);
+    this.deckReshuffledCount = Number.isInteger(snapshot.deckReshuffledCount)
+      ? snapshot.deckReshuffledCount
+      : 0;
+
+    // Catálogo compatible tanto con baraja escalada (2 * x por pinta) como con la baraja clásica de 52
+    const byId = new Map();
+    for (const c of createDeck()) byId.set(c.id, c);
+    for (const c of createScaledRaceDeck(this.trackLength)) byId.set(c.id, c);
 
     if (snapshot.positions && typeof snapshot.positions === 'object') {
       this.positions = {
@@ -586,7 +895,51 @@ export class CaballosRaceManager {
       this.discardPile = snapshot.discardPile.filter((id) => byId.has(id)).map((id) => byId.get(id));
     }
 
+    // Restaurar Jokers activos e hitos ya disparados (catálogo exclusivo de Caballos)
+    const restoredActive = [];
+    const seenJokers = new Set();
+    if (Array.isArray(snapshot.activeJokers)) {
+      for (const item of snapshot.activeJokers) {
+        const id = typeof item === 'string' ? item : item?.id;
+        if (id && !seenJokers.has(id) && CABALLOS_JOKER_BY_ID.has(id)) {
+          seenJokers.add(id);
+          restoredActive.push({
+            ...CABALLOS_JOKER_BY_ID.get(id),
+            milestone: typeof item === 'object' ? item.milestone ?? null : null,
+            chosenBy: typeof item === 'object' ? item.chosenBy ?? null : null,
+          });
+        }
+      }
+    }
+    this.activeJokers = restoredActive.slice(0, MAX_ACTIVE_TABLE_JOKERS);
+
+    this.pendingJokerChoices = Array.isArray(snapshot.pendingJokerChoices)
+      ? snapshot.pendingJokerChoices
+          .filter((id) => CABALLOS_JOKER_BY_ID.has(id) && !seenJokers.has(id))
+          .map((id) => ({ ...CABALLOS_JOKER_BY_ID.get(id) }))
+      : [];
+    this.pendingJokerTarget =
+      snapshot.pendingJokerTargetId &&
+      CABALLOS_JOKER_BY_ID.has(snapshot.pendingJokerTargetId) &&
+      !seenJokers.has(snapshot.pendingJokerTargetId)
+        ? { ...CABALLOS_JOKER_BY_ID.get(snapshot.pendingJokerTargetId) }
+        : null;
+    this.pendingJokerMilestone = Number.isInteger(snapshot.pendingJokerMilestone)
+      ? snapshot.pendingJokerMilestone
+      : null;
+    this.triggeredJokerMilestones = Array.isArray(snapshot.triggeredJokerMilestones)
+      ? snapshot.triggeredJokerMilestones.filter((m) => Number.isInteger(m))
+      : [];
+    this.modifierState =
+      snapshot.modifierState && typeof snapshot.modifierState === 'object'
+        ? { ...createInitialTableModifierState(), ...snapshot.modifierState }
+        : createInitialTableModifierState();
+
     this.bets = snapshot.bets && typeof snapshot.bets === 'object' ? snapshot.bets : {};
+    this.endedByLowPlayers = Boolean(snapshot.endedByLowPlayers);
+    this.withdrawnPlayers = Array.isArray(snapshot.withdrawnPlayers)
+      ? [...snapshot.withdrawnPlayers]
+      : [];
     this.winner = snapshot.winnerId ? HORSES.find((h) => h.id === snapshot.winnerId) || null : null;
     this.results = snapshot.results || (this.winner ? this.calculateSettlement(this.winner.id) : null);
     return true;

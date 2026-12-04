@@ -13,7 +13,9 @@ Base funcional: fichas de `docs/gdd/minijuegos/`, árbol integrado y acuerdos de
 | Cuarto Rey | La build integrada trae la baraja A–K y un final al cuarto rey. La resolución simbólica o voluntaria de la copa concilia el texto de entrada con el juego actual. Revisar con el equipo la discrepancia del acta sobre copa al seco y retiro con penalización, además de las habilidades adicionales y el alcance de la verificación de mesa y resultados. |
 | Música | No se encontró pista de fondo ni licencia de una pista en el proyecto. El control con nota tachada indica indisponibilidad; el canal de efectos conserva sus preferencias. Para habilitar música hace falta una pista con permisos verificables. |
 
-La carrera conserva su fase existente de apuestas. A la Carta, Mayor o Menor y Verdad o Reto conservan sus implementaciones y la compatibilidad con sesiones previamente guardadas, fuera del selector para partidas nuevas.
+Las instrucciones y la configuración son pasos separados para los cuatro juegos. Ruleta conserva el ajuste de intensidad de consumo. Cuarto Rey y Trivia Bomba usan valores predeterminados; Trivia enciende la mecha dentro del juego. Las opciones de rondas, visibilidad de mecha y frecuencia de recompensas acordadas para revisión todavía no existen como ajustes.
+
+Caballos mantiene la Casa de Apuestas dentro de la sesión. El componente de carrera administra el borrador por participante y lo guarda con el estado de la carrera. La configuración previa explica esa transición sin pedir caballo ni monto. El mínimo es una persona en la build y en #24; la sección histórica de la ficha todavía indica dos. A la Carta, Mayor o Menor y Verdad o Reto conservan sus implementaciones y la compatibilidad con sesiones previamente guardadas, fuera del selector para partidas nuevas.
 
 ## Consentimiento informado · borrador del 04/12
 

@@ -11,7 +11,7 @@ import EmptyDeckModal from './components/EmptyDeckModal';
 import FreePlaySelector from './components/FreePlaySelector';
 import CategoryDeckView from './components/CategoryDeckView';
 import { AgeWarning, BrandFrame, ModalLayer, useAgeDeclaration } from './components/BrandUI';
-import { GameBrief, GamePicker, GameRules, games } from './components/GamePreparation';
+import { GameBrief, GameConfiguration, GamePicker, GameRules, games } from './components/GamePreparation';
 import { INTENSITY_LEVELS } from './utils/verdadRetoData';
 import './brand.css';
 import CuartoReyGame from './components/CuartoReyGame';
@@ -135,6 +135,7 @@ export default function App() {
   } = lifecycle;
 
   const [selectedGame, setSelectedGame] = useState(null);
+  const startRequest = useRef(null);
   const level = INTENSITY_LEVELS[0].id;
   const [draft, setDraft] = useState(null);
   const [overlay, setOverlay] = useState(null);
@@ -545,13 +546,15 @@ export default function App() {
 
   const startNewPreparation = () => {
     if (hasActiveSession) handleResetSession();
+    setSelectedGame(null);
     setFinishedGame(null);
     setOverlay(null);
     setScreen('players');
   };
 
   const startGame = (game) => {
-    if (players.length < game.minimum) return;
+    if (players.length < game.minimum || startRequest.current === lifecycle) return;
+    startRequest.current = lifecycle;
     handleResetSession();
     setPaused(false);
     setOverlay(null);
@@ -572,6 +575,7 @@ export default function App() {
     else if (overlay === 'pause') closePause();
     else if (overlay) setOverlay(paused ? 'pause' : null);
     else if (isPlaying) openPause();
+    else if (screen === 'configuration') setScreen('brief');
     else if (screen === 'brief') setScreen('select_game');
     else if (screen === 'select_game') setScreen('players');
     else if (screen !== 'menu') setScreen('menu');
@@ -593,7 +597,7 @@ export default function App() {
 
   const title = !ageAccepted ? 'Consentimiento informado' : activeGame?.name || ({
     menu: 'Menú principal', players: 'Jugadores', select_game: 'Selección de juegos',
-    brief: 'Preparar partida', finished: 'Fin de partida',
+    brief: 'Instrucciones', configuration: 'Configuración', finished: 'Fin de partida',
   })[screen] || 'Menú principal';
 
   const settingsDialog = showSettingsModal && (
@@ -679,13 +683,17 @@ export default function App() {
       )}
       {screen === 'select_game' && (
         <GamePicker
+          focusGame={selectedGame?.screen}
           onSelect={(game) => { setSelectedGame(game); setScreen('brief'); }}
           onBack={() => setScreen('players')}
         />
       )}
       {screen === 'brief' && selectedGame && (
-        <GameBrief game={selectedGame} mode={currentMode} onModeChange={handleSelectMode} playerCount={players.length}
-          onStart={() => startGame(selectedGame)} onBack={() => setScreen('select_game')} />
+        <GameBrief game={selectedGame} onConfigure={() => setScreen('configuration')} onBack={() => setScreen('select_game')} />
+      )}
+      {screen === 'configuration' && selectedGame && (
+        <GameConfiguration game={selectedGame} mode={currentMode} onModeChange={handleSelectMode} players={players}
+          onStart={() => startGame(selectedGame)} onBack={() => setScreen('brief')} />
       )}
       {screen === 'finished' && finishedGame && (
         <main className="brand-panel">

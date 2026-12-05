@@ -41,6 +41,8 @@ export const GAME_MODES = [
   }
 ];
 
+export const DISABLED_MINIGAMES = new Set(['mimica']);
+
 // Catálogo de tipos de juegos disponibles para el Modo a la Carta
 export const GAME_TYPES = [
   {
@@ -51,15 +53,6 @@ export const GAME_TYPES = [
     borderColor: 'border-blue-500/40 hover:border-blue-400/80',
     description: 'Preguntas con alternativas de cultura, geografía, copete e historia.',
     badge: '100 Preguntas',
-  },
-  {
-    id: 'mimica',
-    name: 'Mímica',
-    icon: '🎭',
-    color: 'from-purple-900/60 to-violet-950/80',
-    borderColor: 'border-purple-500/40 hover:border-purple-400/80',
-    description: 'Actúa el concepto sin hablar. Si adivinan, ¡tú y esa persona regalan sorbos!',
-    badge: '50 Tarjetas',
   },
   {
     id: 'chupistica',
@@ -203,6 +196,11 @@ export function resolverInstruccionMinijuego(titulo, modeId = 'caja') {
   return res.replace(/\b1 sorbos\b/g, '1 sorbo');
 }
 
+export function isDisabledMinigameCard(card) {
+  const normalizado = normalizeTitle(card?.titulo);
+  return Array.from(DISABLED_MINIGAMES).some((key) => normalizado.includes(key));
+}
+
 class DeckManager {
   constructor() {
     this.reset();
@@ -211,19 +209,19 @@ class DeckManager {
   _getMainSources() {
     return {
       trivia: triviaData,
-      minijuego: minijuegosData,
+      minijuego: minijuegosData.filter((d) => !isDisabledMinigameCard(d)),
       jugo: jugoData,
       reto: hoja7Data,
     };
   }
 
   _getSubSources() {
+    const activeMinijuegos = minijuegosData.filter((d) => !isDisabledMinigameCard(d));
     return {
-      probable: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('probable')),
-      chupistica: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('chupistica')),
-      mimica: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('mimica')),
-      nunca: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('nunca')),
-      versus: minijuegosData.filter((d) => normalizeTitle(d.titulo).includes('versus')),
+      probable: activeMinijuegos.filter((d) => normalizeTitle(d.titulo).includes('probable')),
+      chupistica: activeMinijuegos.filter((d) => normalizeTitle(d.titulo).includes('chupistica')),
+      nunca: activeMinijuegos.filter((d) => normalizeTitle(d.titulo).includes('nunca')),
+      versus: activeMinijuegos.filter((d) => normalizeTitle(d.titulo).includes('versus')),
     };
   }
 
@@ -249,7 +247,6 @@ class DeckManager {
     this.subDecks = {
       probable: shuffle(subSources.probable),
       chupistica: shuffle(subSources.chupistica),
-      mimica: shuffle(subSources.mimica),
       nunca: shuffle(subSources.nunca),
       versus: shuffle(subSources.versus),
     };
@@ -257,7 +254,6 @@ class DeckManager {
     this.subDiscards = {
       probable: [],
       chupistica: [],
-      mimica: [],
       nunca: [],
       versus: [],
     };
@@ -388,12 +384,15 @@ class DeckManager {
       return this.drawCard('jugo', modeId);
     }
     if (typeId === 'random') {
-      const allTypes = ['trivia', 'reto', 'jugo', 'mimica', 'chupistica', 'nunca', 'probable', 'versus'];
+      const allTypes = ['trivia', 'reto', 'jugo', 'chupistica', 'nunca', 'probable', 'versus'];
       const chosen = allTypes[Math.floor(Math.random() * allTypes.length)];
       return this.drawSpecificCard(chosen, modeId);
     }
 
-    const subKey = typeId.toLowerCase();
+    const subKey = String(typeId || '').toLowerCase();
+    if (DISABLED_MINIGAMES.has(subKey)) {
+      return null;
+    }
     if (!this.subDecks[subKey]) {
       console.warn(`Sub-tipo no reconocido: ${typeId}`);
       return this.drawCard('minijuego', modeId);

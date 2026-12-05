@@ -46,7 +46,6 @@ export const VALID_MODES = ['vasito', 'caja', 'chimbombo', 'camion'];
 
 export const VALID_FREE_PLAY_TYPES = [
   'trivia',
-  'mimica',
   'chupistica',
   'nunca',
   'probable',

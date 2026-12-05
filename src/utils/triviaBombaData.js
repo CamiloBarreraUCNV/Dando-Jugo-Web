@@ -19,6 +19,10 @@
  */
 
 import TRIVIA_QUESTIONS_RAW from '../data/trivia.json';
+import {
+  MAX_TRIVIA_FUSE_SECONDS,
+  MIN_TRIVIA_FUSE_SECONDS,
+} from './gameLifecycle.js';
 
 /**
  * Barajado Fisher-Yates inmutable
@@ -100,8 +104,9 @@ export class TriviaBombaManager {
             { id: '2', name: 'Jugador 2', animal: 'gato' },
           ];
 
-    this.minDuration = options.minDuration || 45; // Segundos mínimos
-    this.maxDuration = options.maxDuration || 80; // Segundos máximos
+    this.minDuration = 45; // Segundos mínimos
+    this.maxDuration = 80; // Segundos máximos
+    this.setFuseBounds(options.minDuration ?? 45, options.maxDuration ?? 80);
     this.basePot = options.basePot || 2;          // Sorbos base del pozo
 
     // Banco de preguntas
@@ -126,6 +131,18 @@ export class TriviaBombaManager {
     this.history = [];
 
     this.reset();
+  }
+
+  /**
+   * Configura los límites (o tiempo fijo si min === max) de la mecha secreta.
+   */
+  setFuseBounds(minDuration, maxDuration) {
+    const parsedMin = Number.isFinite(minDuration) ? Math.round(minDuration) : 45;
+    const parsedMax = Number.isFinite(maxDuration) ? Math.round(maxDuration) : parsedMin;
+    const clampedMin = Math.max(MIN_TRIVIA_FUSE_SECONDS, Math.min(MAX_TRIVIA_FUSE_SECONDS, parsedMin));
+    const clampedMax = Math.max(MIN_TRIVIA_FUSE_SECONDS, Math.min(MAX_TRIVIA_FUSE_SECONDS, parsedMax));
+    this.minDuration = Math.min(clampedMin, clampedMax);
+    this.maxDuration = Math.max(clampedMin, clampedMax);
   }
 
   /**
@@ -364,7 +381,7 @@ export class TriviaBombaManager {
   reset() {
     this.status = 'idle';
     this.elapsedTime = 0;
-    this.targetDuration = 60;
+    this.targetDuration = Math.round((this.minDuration + this.maxDuration) / 2);
     this.pot = this.basePot;
     this.correctCount = 0;
     this.wrongCount = 0;
@@ -390,6 +407,8 @@ export class TriviaBombaManager {
       tensionLevel: this.getTensionLevel(),
       tensionRatio: Math.min(1, this.elapsedTime / this.targetDuration),
       elapsedTime: this.elapsedTime,
+      minDuration: this.minDuration,
+      maxDuration: this.maxDuration,
       victimPlayer: this.victimPlayer,
       questionsRemaining: this.deck.length,
     };
@@ -408,6 +427,8 @@ export class TriviaBombaManager {
       deck: this.deck.map((q) => q.id),
       usedQuestions: this.usedQuestions.map((q) => q.id),
       currentQuestionId: this.currentQuestion ? this.currentQuestion.id : null,
+      minDuration: this.minDuration,
+      maxDuration: this.maxDuration,
       targetDuration: this.targetDuration,
       elapsedTime: this.elapsedTime,
       victimPlayer: this.victimPlayer,
@@ -451,9 +472,12 @@ export class TriviaBombaManager {
     this.pot = Number.isFinite(snapshot.pot) ? Math.max(this.basePot, snapshot.pot) : this.basePot;
     this.correctCount = Number.isInteger(snapshot.correctCount) ? Math.max(0, snapshot.correctCount) : 0;
     this.wrongCount = Number.isInteger(snapshot.wrongCount) ? Math.max(0, snapshot.wrongCount) : 0;
+    if (Number.isFinite(snapshot.minDuration) && Number.isFinite(snapshot.maxDuration)) {
+      this.setFuseBounds(snapshot.minDuration, snapshot.maxDuration);
+    }
     this.targetDuration = Number.isFinite(snapshot.targetDuration)
       ? Math.max(this.minDuration, Math.min(this.maxDuration, snapshot.targetDuration))
-      : 60;
+      : Math.round((this.minDuration + this.maxDuration) / 2);
     this.elapsedTime = Number.isFinite(snapshot.elapsedTime)
       ? Math.max(0, Math.min(this.targetDuration, snapshot.elapsedTime))
       : 0;

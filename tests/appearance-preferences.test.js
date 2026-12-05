@@ -4,6 +4,7 @@ import { loadTableState, saveTableState, TABLE_STORAGE_KEY, LEGACY_KEYS, resetMe
 import { loadSessionState, saveSessionState } from '../src/utils/sessionStorage.js';
 
 import { contrastRatio, resolvePalette } from '../src/utils/palette.js';
+import { resolveTriviaFuseBounds } from '../src/utils/gameLifecycle.js';
 
 let storage;
 beforeEach(() => {
@@ -147,4 +148,37 @@ test('persists and restores rouletteProgress in session while tolerating legacy 
   const legacyLoaded = loadSessionState(players);
   assert.equal(legacyLoaded.status, 'ok');
   assert.equal(legacyLoaded.session.rouletteProgress, null);
+});
+
+test('persists and clamps triviaFuse presets and custom seconds (15-180s, default classic 45-80s)', () => {
+  const initialFuse = loadTableState().preferences.triviaFuse;
+  assert.deepEqual(initialFuse, { preset: 'normal', seconds: 60 });
+  assert.deepEqual(resolveTriviaFuseBounds(initialFuse), {
+    preset: 'normal',
+    minDuration: 45,
+    maxDuration: 80,
+    isFixed: false,
+    label: '45 a 80 segundos',
+  });
+
+  saveTableState({ preferences: { triviaFuse: { preset: 'corta', seconds: 30 } } });
+  assert.equal(loadTableState().preferences.triviaFuse.preset, 'corta');
+  assert.equal(resolveTriviaFuseBounds(loadTableState().preferences.triviaFuse).minDuration, 25);
+  assert.equal(resolveTriviaFuseBounds(loadTableState().preferences.triviaFuse).maxDuration, 45);
+
+  saveTableState({ preferences: { triviaFuse: { preset: 'personalizado', seconds: 5 } } });
+  assert.deepEqual(loadTableState().preferences.triviaFuse, { preset: 'personalizado', seconds: 15 });
+  assert.deepEqual(resolveTriviaFuseBounds(loadTableState().preferences.triviaFuse), {
+    preset: 'personalizado',
+    minDuration: 15,
+    maxDuration: 15,
+    isFixed: true,
+    label: '15 segundos',
+  });
+
+  saveTableState({ preferences: { triviaFuse: { preset: 'personalizado', seconds: 999 } } });
+  assert.deepEqual(loadTableState().preferences.triviaFuse, { preset: 'personalizado', seconds: 180 });
+
+  storage.set(TABLE_STORAGE_KEY, JSON.stringify({ preferences: { triviaFuse: { preset: 'desconocido', seconds: 'abc' } } }));
+  assert.deepEqual(loadTableState().preferences.triviaFuse, { preset: 'normal', seconds: 60 });
 });

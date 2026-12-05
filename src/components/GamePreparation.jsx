@@ -9,15 +9,23 @@ import { OTHER_GAMES_CATALOG } from './OtherGamesScreen';
 import { GAME_MODES } from '../utils/deckManager';
 import {
   DEFAULT_ROULETTE_ROUNDS,
+  DEFAULT_TRIVIA_FUSE_CONFIG,
   MAX_ROULETTE_ROUNDS,
+  MAX_TRIVIA_FUSE_SECONDS,
   MIN_ROULETTE_ROUNDS,
+  MIN_TRIVIA_FUSE_SECONDS,
+  TRIVIA_FUSE_PRESETS,
   minimumPlayersForGame,
+  normalizeTriviaFuseConfig,
+  resolveTriviaFuseBounds,
 } from '../utils/gameLifecycle';
 
 const ROULETTE_ROUND_OPTIONS = Array.from(
   { length: MAX_ROULETTE_ROUNDS - MIN_ROULETTE_ROUNDS + 1 },
   (_, index) => MIN_ROULETTE_ROUNDS + index,
 );
+
+const TRIVIA_FIXED_QUICK_SECONDS = [20, 30, 45, 60, 90, 120];
 import { getAnimalAvatar } from '../utils/animalAvatars';
 
 const visibleGames = [
@@ -38,7 +46,7 @@ const visibleGames = [
   {
     screen: 'trivia_bomba', name: 'Trivia Bomba', summary: 'Responde y pasa el teléfono antes de que explote.',
     objective: 'Responder correctamente antes de que estalle la bomba.',
-    setup: 'Pásenle el teléfono a la primera persona. Enciendan la mecha desde el juego cuando la mesa esté lista.',
+    setup: 'Elige el tiempo de la mecha antes de empezar. Luego pásenle el teléfono a la primera persona y enciendan la mecha cuando la mesa esté lista.',
     rules: ['Elige una respuesta. Si fallas, la misma persona recibe otra pregunta.', 'Si aciertas, sumas al pozo y pasas el teléfono a quien sigue. La mecha se detiene hasta que esa persona confirme.'],
     ending: 'Esta versión cierra la ronda cuando la bomba estalla y muestra quién tenía el teléfono. Desde ahí pueden jugar otra ronda.',
   },
@@ -196,6 +204,8 @@ export function GameConfiguration({
   onModeChange,
   rouletteRounds = DEFAULT_ROULETTE_ROUNDS,
   onRouletteRoundsChange,
+  triviaFuse = DEFAULT_TRIVIA_FUSE_CONFIG,
+  onTriviaFuseChange,
   onStart,
   onBack,
   players,
@@ -203,13 +213,16 @@ export function GameConfiguration({
   const canStart = players.length >= game.minimum;
   const playerCount = players.length === 1 ? '1 persona' : `${players.length} personas`;
   const totalRouletteTurns = players.length > 0 ? rouletteRounds * players.length : null;
+  const normalizedTriviaFuse = normalizeTriviaFuseConfig(triviaFuse);
+  const resolvedTriviaFuse = resolveTriviaFuseBounds(normalizedTriviaFuse);
+  const hasSettingsForm = game.screen === 'game' || game.screen === 'trivia_bomba';
 
   return (
     <main className="brand-panel game-preparation game-configuration" aria-labelledby="preparation-title">
       <div className="preparation-copy">
         <PreparationHeading game={game} description="Prepara la partida" />
         <section className="preparation-card" aria-labelledby="preparation-options">
-          <h3 id="preparation-options">{game.screen === 'game' ? 'Ajustes de partida' : 'Antes de empezar'}</h3>
+          <h3 id="preparation-options">{hasSettingsForm ? 'Ajustes de partida' : 'Antes de empezar'}</h3>
           {game.screen === 'game' ? (
             <div className="preparation-fields">
               <label className="brand-field">Intensidad de consumo
@@ -240,6 +253,79 @@ export function GameConfiguration({
                   {rouletteRounds} rondas{rouletteRounds === DEFAULT_ROULETTE_ROUNDS ? ' (predeterminado)' : ''}
                   {totalRouletteTurns ? ` · ${totalRouletteTurns} turnos en total` : ''}.
                   {' '}Cada ronda completa una vuelta por toda la mesa.
+                </small>
+              </fieldset>
+            </div>
+          ) : game.screen === 'trivia_bomba' ? (
+            <div className="preparation-fields">
+              <fieldset className="brand-field trivia-fuse-field">
+                <legend>Tiempo de la mecha</legend>
+                <div className="trivia-fuse-presets" role="group" aria-label="Seleccionar duración de la mecha">
+                  {TRIVIA_FUSE_PRESETS.map((preset) => {
+                    const selected = normalizedTriviaFuse.preset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="trivia-fuse-option"
+                        aria-pressed={selected}
+                        onClick={() => onTriviaFuseChange?.({ ...normalizedTriviaFuse, preset: preset.id })}
+                      >
+                        <strong>{preset.label}</strong>
+                        <span>{preset.id === 'personalizado' ? `${normalizedTriviaFuse.seconds} s` : preset.rangeLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {normalizedTriviaFuse.preset === 'personalizado' && (
+                  <div className="trivia-fuse-custom">
+                    <div className="trivia-fuse-slider-header">
+                      <label htmlFor="trivia-fuse-seconds">Duración exacta</label>
+                      <strong>{normalizedTriviaFuse.seconds} segundos</strong>
+                    </div>
+                    <input
+                      id="trivia-fuse-seconds"
+                      type="range"
+                      min={MIN_TRIVIA_FUSE_SECONDS}
+                      max={MAX_TRIVIA_FUSE_SECONDS}
+                      step={5}
+                      value={normalizedTriviaFuse.seconds}
+                      onChange={(event) =>
+                        onTriviaFuseChange?.({
+                          ...normalizedTriviaFuse,
+                          preset: 'personalizado',
+                          seconds: Number(event.target.value),
+                        })
+                      }
+                    />
+                    <div className="trivia-fuse-quick-picks" role="group" aria-label="Tiempos rápidos de mecha">
+                      {TRIVIA_FIXED_QUICK_SECONDS.map((secs) => (
+                        <button
+                          key={secs}
+                          type="button"
+                          className="roulette-round-option trivia-fuse-quick"
+                          aria-pressed={normalizedTriviaFuse.seconds === secs}
+                          onClick={() =>
+                            onTriviaFuseChange?.({
+                              ...normalizedTriviaFuse,
+                              preset: 'personalizado',
+                              seconds: secs,
+                            })
+                          }
+                        >
+                          {secs}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <small>
+                  {resolvedTriviaFuse.isFixed
+                    ? `Mecha fija de ${resolvedTriviaFuse.label}. El reloj sigue siendo secreto durante la partida.`
+                    : `Mecha aleatoria secreta de ${resolvedTriviaFuse.label}${normalizedTriviaFuse.preset === 'normal' ? ' (predeterminado)' : ''}.`}
+                  {' '}La ronda comienza cuando la primera persona enciende la mecha.
                 </small>
               </fieldset>
             </div>

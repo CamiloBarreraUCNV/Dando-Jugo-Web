@@ -407,8 +407,64 @@
   border-color: var(--brand-accent);
   box-shadow: inset 0 0 0 1px var(--brand-accent);
 }
+.trivia-fuse-field { min-width: 0; border: 0; padding: 0; max-width: 520px; }
+.trivia-fuse-field legend { font-weight: 700; margin-bottom: 6px; }
+.trivia-fuse-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.trivia-fuse-option {
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-bg);
+  color: var(--brand-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.trivia-fuse-option strong { font: 700 0.98rem var(--brand-display); }
+.trivia-fuse-option span { font-size: 0.85rem; font-weight: 500; color: var(--brand-copy); font-variant-numeric: tabular-nums; }
+.trivia-fuse-option:hover { background: var(--brand-hover); }
+.trivia-fuse-option[aria-pressed='true'] {
+  background: var(--brand-button);
+  border-color: var(--brand-accent);
+  box-shadow: inset 0 0 0 1px var(--brand-accent);
+}
+.trivia-fuse-custom {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-bg);
+  display: grid;
+  gap: 10px;
+}
+.trivia-fuse-slider-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+.trivia-fuse-slider-header strong { color: var(--brand-accent); font-variant-numeric: tabular-nums; }
+.trivia-fuse-custom input[type='range'] { width: 100%; accent-color: var(--brand-accent); cursor: pointer; }
+.trivia-fuse-quick-picks {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.trivia-fuse-quick { min-height: 38px; font-size: 0.88rem; }
 @media (max-width: 480px) {
   .roulette-rounds-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .trivia-fuse-quick-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .preparation-art { align-self: center; width: 100%; max-width: 380px; justify-self: center; }
 .preparation-image { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; aspect-ratio: 5 / 6; }

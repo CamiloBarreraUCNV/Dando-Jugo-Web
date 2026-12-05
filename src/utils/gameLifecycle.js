@@ -51,10 +51,60 @@ export const MIN_ROULETTE_ROUNDS = 4;
 export const MAX_ROULETTE_ROUNDS = 10;
 export const DEFAULT_ROULETTE_ROUNDS = 6;
 
+export const MIN_TRIVIA_FUSE_SECONDS = 15;
+export const MAX_TRIVIA_FUSE_SECONDS = 180;
+export const DEFAULT_TRIVIA_FUSE_SECONDS = 60;
+
+export const TRIVIA_FUSE_PRESETS = [
+  { id: 'corta', label: 'Corta', rangeLabel: '25–45 s', minDuration: 25, maxDuration: 45 },
+  { id: 'normal', label: 'Clásica', rangeLabel: '45–80 s', minDuration: 45, maxDuration: 80 },
+  { id: 'larga', label: 'Larga', rangeLabel: '80–120 s', minDuration: 80, maxDuration: 120 },
+  { id: 'personalizado', label: 'Tiempo fijo', rangeLabel: '15–180 s', minDuration: null, maxDuration: null },
+];
+
+export const DEFAULT_TRIVIA_FUSE_CONFIG = {
+  preset: 'normal',
+  seconds: DEFAULT_TRIVIA_FUSE_SECONDS,
+};
+
 export function normalizeRouletteRounds(value) {
   const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
   if (!Number.isFinite(parsed)) return DEFAULT_ROULETTE_ROUNDS;
   return Math.max(MIN_ROULETTE_ROUNDS, Math.min(MAX_ROULETTE_ROUNDS, Math.round(parsed)));
+}
+
+export function normalizeTriviaFuseConfig(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_TRIVIA_FUSE_CONFIG };
+  }
+  const validPresetIds = new Set(TRIVIA_FUSE_PRESETS.map((item) => item.id));
+  const preset = validPresetIds.has(raw.preset) ? raw.preset : DEFAULT_TRIVIA_FUSE_CONFIG.preset;
+  const parsedSeconds = typeof raw.seconds === 'number' ? raw.seconds : Number.parseInt(raw.seconds, 10);
+  const seconds = Number.isFinite(parsedSeconds)
+    ? Math.max(MIN_TRIVIA_FUSE_SECONDS, Math.min(MAX_TRIVIA_FUSE_SECONDS, Math.round(parsedSeconds)))
+    : DEFAULT_TRIVIA_FUSE_SECONDS;
+  return { preset, seconds };
+}
+
+export function resolveTriviaFuseBounds(rawConfig) {
+  const config = normalizeTriviaFuseConfig(rawConfig);
+  if (config.preset === 'personalizado') {
+    return {
+      preset: config.preset,
+      minDuration: config.seconds,
+      maxDuration: config.seconds,
+      isFixed: true,
+      label: `${config.seconds} segundos`,
+    };
+  }
+  const presetMeta = TRIVIA_FUSE_PRESETS.find((item) => item.id === config.preset) || TRIVIA_FUSE_PRESETS[1];
+  return {
+    preset: presetMeta.id,
+    minDuration: presetMeta.minDuration,
+    maxDuration: presetMeta.maxDuration,
+    isFixed: false,
+    label: `${presetMeta.minDuration} a ${presetMeta.maxDuration} segundos`,
+  };
 }
 
 export function minimumPlayersForGame(screen) {

@@ -4,6 +4,7 @@ import {
   TriviaBombaManager,
   getCategoryStyle,
 } from '../utils/triviaBombaData';
+import { DEFAULT_TRIVIA_FUSE_CONFIG, resolveTriviaFuseBounds } from '../utils/gameLifecycle';
 import { loadGameSessionSlice, saveGameSessionSlice } from '../utils/sessionStorage';
 import { getAnimalAvatar } from '../utils/animalAvatars';
 import { soundManager } from '../utils/soundEffects';
@@ -123,11 +124,13 @@ function BombVisual({ tensionLevel, tensionRatio = 0, isExploded, isRunning = fa
  */
 export default function TriviaBombaGame({
   players = [],
+  fuseConfig = DEFAULT_TRIVIA_FUSE_CONFIG,
   onBack,
   onFinish,
   onOpenSettings,
   isPaused = false,
 }) {
+  const resolvedFuse = resolveTriviaFuseBounds(fuseConfig);
   const effectivePlayers =
     players && players.length >= 2
       ? players
@@ -140,7 +143,11 @@ export default function TriviaBombaGame({
 
   // Instancia única del motor de juego (hidratada si existía sesión)
   const [manager] = useState(() => {
-    const mgr = new TriviaBombaManager({ players: effectivePlayers });
+    const mgr = new TriviaBombaManager({
+      players: effectivePlayers,
+      minDuration: resolvedFuse.minDuration,
+      maxDuration: resolvedFuse.maxDuration,
+    });
     if (savedSlice) {
       mgr.restore(savedSlice);
     }
@@ -211,6 +218,13 @@ export default function TriviaBombaGame({
     manager.setPlayers(effectivePlayers);
     setGameState(manager.getSnapshot());
   }, [effectivePlayers]);
+
+  // Actualizar duración configurada de la mecha cuando la ronda aún no está corriendo
+  useEffect(() => {
+    if (manager.status === 'running') return;
+    manager.setFuseBounds(resolvedFuse.minDuration, resolvedFuse.maxDuration);
+    setGameState(manager.getSnapshot());
+  }, [manager, resolvedFuse.minDuration, resolvedFuse.maxDuration]);
 
   // Pausar y reanudar la mecha cuando el menú de pausa/configuración está abierto
   useEffect(() => {
@@ -497,7 +511,11 @@ export default function TriviaBombaGame({
             <div className="p-2.5 rounded-xl bg-black/50 border border-stone-800 text-[11px] text-stone-400 max-w-xs space-y-1 text-left">
               <div className="flex items-center gap-1.5 text-stone-300 font-bold">
                 <span>⏱️</span>
-                <span>Reloj invisible de 45 a 80 segundos</span>
+                <span>
+                  {gameState.minDuration === gameState.maxDuration
+                    ? `Reloj invisible de ${gameState.minDuration} segundos`
+                    : `Reloj invisible de ${gameState.minDuration} a ${gameState.maxDuration} segundos`}
+                </span>
               </div>
               <div className="flex items-center gap-1.5 text-stone-300 font-bold">
                 <span>⚡</span>

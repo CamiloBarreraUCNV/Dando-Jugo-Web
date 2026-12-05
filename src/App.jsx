@@ -29,6 +29,7 @@ import {
   gameLifecycleReducer,
   minimumPlayersForGame,
   normalizeRouletteRounds,
+  normalizeTriviaFuseConfig,
 } from './utils/gameLifecycle';
 import {
   loadTableState,
@@ -122,6 +123,7 @@ export default function App() {
   const [keepScreenOn, setKeepScreenOn] = useState(initial.preferences.keepScreenOn);
   const [currentMode, setCurrentMode] = useState(initial.preferences.mode);
   const [rouletteRounds, setRouletteRounds] = useState(initial.preferences.rouletteRounds);
+  const [triviaFuse, setTriviaFuse] = useState(initial.preferences.triviaFuse);
 
   // 2. Ciclo de partida y turno centralizado (DJ-10)
   const [lifecycle, dispatch] = useReducer(gameLifecycleReducer, initial.lifecycle);
@@ -227,6 +229,7 @@ export default function App() {
       preferences: {
         mode: currentMode,
         rouletteRounds,
+        triviaFuse,
         theme,
         colorAssist,
         paletteEnabled,
@@ -236,7 +239,7 @@ export default function App() {
         keepScreenOn,
       },
     });
-  }, [players, currentMode, rouletteRounds, theme, colorAssist, paletteEnabled, palette, volume, wheelSound, keepScreenOn]);
+  }, [players, currentMode, rouletteRounds, triviaFuse, theme, colorAssist, paletteEnabled, palette, volume, wheelSound, keepScreenOn]);
 
   // Persistir Sesión Activa automáticamente (nunca sobrescribe si hay conflicto pendiente de resolver)
   useEffect(() => {
@@ -341,6 +344,12 @@ export default function App() {
   // Cambiar cantidad de rondas de Ruleta (4 a 10, predeterminado 6)
   const handleSelectRouletteRounds = (rounds) => {
     setRouletteRounds(normalizeRouletteRounds(rounds));
+    soundManager.playTick(750);
+  };
+
+  // Cambiar configuración del tiempo de la mecha de Trivia Bomba
+  const handleSelectTriviaFuse = (nextFuse) => {
+    setTriviaFuse(normalizeTriviaFuseConfig(nextFuse));
     soundManager.playTick(750);
   };
 
@@ -765,6 +774,8 @@ export default function App() {
           onModeChange={handleSelectMode}
           rouletteRounds={rouletteRounds}
           onRouletteRoundsChange={handleSelectRouletteRounds}
+          triviaFuse={triviaFuse}
+          onTriviaFuseChange={handleSelectTriviaFuse}
           players={players}
           onStart={() => startGame(selectedGame)}
           onBack={() => setScreen('brief')}
@@ -780,7 +791,7 @@ export default function App() {
           </p>
           <div className="brand-button-row">
             <button className="brand-button brand-button-primary" onClick={() => startGame(finishedGame)}>Jugar otra vez</button>
-            {finishedGame.screen === 'game' && (
+            {(finishedGame.screen === 'game' || finishedGame.screen === 'trivia_bomba') && (
               <button className="brand-button" onClick={() => { setSelectedGame(finishedGame); setScreen('configuration'); }}>
                 Configurar partida
               </button>
@@ -846,6 +857,7 @@ export default function App() {
       {screen === 'trivia_bomba' && (
         <TriviaBombaGame
           players={players}
+          fuseConfig={triviaFuse}
           onFinish={finishGame}
           onBack={openPause}
           onOpenSettings={openGameSettings}

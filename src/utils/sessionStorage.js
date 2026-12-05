@@ -12,8 +12,10 @@
 import { sanitizePalette } from './palette.js';
 import {
   DEFAULT_ROULETTE_ROUNDS,
+  DEFAULT_TRIVIA_FUSE_CONFIG,
   minimumPlayersForGame,
   normalizeRouletteRounds,
+  normalizeTriviaFuseConfig,
 } from './gameLifecycle.js';
 
 export const STORAGE_VERSION = 1;
@@ -60,6 +62,7 @@ export const THEMES = ['light', 'light-2', 'dark', 'dark-2'];
 export const DEFAULT_PREFERENCES = {
   mode: 'caja',
   rouletteRounds: DEFAULT_ROULETTE_ROUNDS,
+  triviaFuse: { ...DEFAULT_TRIVIA_FUSE_CONFIG },
   theme: 'dark',
   colorAssist: false,
   paletteEnabled: false,
@@ -204,6 +207,7 @@ function sanitizePlayers(rawPlayers) {
 function sanitizePreferences(rawPrefs = {}) {
   const mode = VALID_MODES.includes(rawPrefs.mode) ? rawPrefs.mode : DEFAULT_PREFERENCES.mode;
   const rouletteRounds = normalizeRouletteRounds(rawPrefs.rouletteRounds);
+  const triviaFuse = normalizeTriviaFuseConfig(rawPrefs.triviaFuse);
   const theme = THEMES.includes(rawPrefs.theme) ? rawPrefs.theme : DEFAULT_PREFERENCES.theme;
   const colorAssist = rawPrefs.colorAssist === true;
   const parsedVol = typeof rawPrefs.volume === 'number' ? rawPrefs.volume : parseFloat(rawPrefs.volume);
@@ -212,7 +216,7 @@ function sanitizePreferences(rawPrefs = {}) {
   const keepScreenOn = typeof rawPrefs.keepScreenOn === 'boolean' ? rawPrefs.keepScreenOn : DEFAULT_PREFERENCES.keepScreenOn;
 
   return {
-    mode, rouletteRounds, theme, colorAssist, volume, wheelSound, keepScreenOn,
+    mode, rouletteRounds, triviaFuse, theme, colorAssist, volume, wheelSound, keepScreenOn,
     paletteEnabled: rawPrefs.paletteEnabled === true,
     palette: sanitizePalette(rawPrefs.palette),
   };

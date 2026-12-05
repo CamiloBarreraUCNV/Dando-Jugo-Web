@@ -107,3 +107,44 @@ test('derives readable text for opposing backgrounds and bright action colors', 
       `${foreground} on ${background} must retain 4.5:1 contrast`);
   }
 });
+
+test('persists rouletteRounds within 4-10, defaulting to 6 and clamping out-of-range values', () => {
+  assert.equal(loadTableState().preferences.rouletteRounds, 6);
+
+  saveTableState({ preferences: { rouletteRounds: 8 } });
+  assert.equal(loadTableState().preferences.rouletteRounds, 8);
+
+  saveTableState({ preferences: { rouletteRounds: 2 } });
+  assert.equal(loadTableState().preferences.rouletteRounds, 4);
+
+  saveTableState({ preferences: { rouletteRounds: 15 } });
+  assert.equal(loadTableState().preferences.rouletteRounds, 10);
+
+  storage.set(TABLE_STORAGE_KEY, JSON.stringify({ preferences: { rouletteRounds: 'invalid' } }));
+  assert.equal(loadTableState().preferences.rouletteRounds, 6);
+});
+
+test('persists and restores rouletteProgress in session while tolerating legacy saves without it', () => {
+  const players = [
+    { id: 'p1', name: 'Ana', animal: 'gato' },
+    { id: 'p2', name: 'Beto', animal: 'oso' },
+  ];
+  saveSessionState({
+    screen: 'game',
+    lastGameScreen: 'game',
+    rouletteProgress: { totalRounds: 9, currentRound: 3, turnsInRound: 1, totalTurnsCompleted: 5 },
+  });
+  const loaded = loadSessionState(players);
+  assert.equal(loaded.status, 'ok');
+  assert.deepEqual(loaded.session.rouletteProgress, {
+    totalRounds: 9,
+    currentRound: 3,
+    turnsInRound: 1,
+    totalTurnsCompleted: 5,
+  });
+
+  saveSessionState({ screen: 'game', lastGameScreen: 'game', rouletteProgress: null });
+  const legacyLoaded = loadSessionState(players);
+  assert.equal(legacyLoaded.status, 'ok');
+  assert.equal(legacyLoaded.session.rouletteProgress, null);
+});

@@ -7,16 +7,26 @@ import trivia from '../../assets/frontend-references/Trivia Bomba.png';
 import horses from '../../assets/frontend-references/Carrera de Caballos.png';
 import { OTHER_GAMES_CATALOG } from './OtherGamesScreen';
 import { GAME_MODES } from '../utils/deckManager';
-import { minimumPlayersForGame } from '../utils/gameLifecycle';
+import {
+  DEFAULT_ROULETTE_ROUNDS,
+  MAX_ROULETTE_ROUNDS,
+  MIN_ROULETTE_ROUNDS,
+  minimumPlayersForGame,
+} from '../utils/gameLifecycle';
+
+const ROULETTE_ROUND_OPTIONS = Array.from(
+  { length: MAX_ROULETTE_ROUNDS - MIN_ROULETTE_ROUNDS + 1 },
+  (_, index) => MIN_ROULETTE_ROUNDS + index,
+);
 import { getAnimalAvatar } from '../utils/animalAvatars';
 
 const visibleGames = [
   {
     screen: 'game', name: 'Ruleta', summary: 'Gira, descubre un desafío y comparte el turno.',
     objective: 'Resolver consignas al azar y pasarle el teléfono a la siguiente persona.',
-    setup: 'Elige la intensidad de consumo antes de empezar.',
-    rules: ['Gira la ruleta en tu turno. Puede salir Trivia, Reto, Jugo o Minijuego.', 'Lee la carta en voz alta. Resuélvela o usa Pasar en la carta.', 'Entrega el teléfono a la siguiente persona según el orden de inscripción.'],
-    ending: 'Esta versión permite seguir jugando hasta que la mesa termine la partida desde el menú.',
+    setup: 'Elige la intensidad de consumo y la cantidad de rondas (de 4 a 10) antes de empezar.',
+    rules: ['En tu turno puedes girar la ruleta o elegir Pasar antes de girar para ceder tu turno sin sacar carta.', 'Si giras, lee la carta en voz alta y resuélvela. Si no quieres hacer ese reto específico, gira la Ruleta del Jugoso.', 'Entrega el teléfono a la siguiente persona según el orden de inscripción.'],
+    ending: 'La partida termina al completar las rondas configuradas, o cuando la mesa decida cerrarla desde el menú.',
   },
   {
     screen: 'cuarto_rey', name: 'Cuarto Rey', summary: 'Cada carta cambia la mesa. El cuarto rey cierra la partida.',
@@ -180,9 +190,19 @@ const startDetails = {
   caballos: 'Al empezar, entrarás a la Casa de Apuestas. Allí eligen de 4 a 12 vallas y cada persona registra su caballo y su apuesta antes de largar.',
 };
 
-export function GameConfiguration({ game, mode, onModeChange, onStart, onBack, players }) {
+export function GameConfiguration({
+  game,
+  mode,
+  onModeChange,
+  rouletteRounds = DEFAULT_ROULETTE_ROUNDS,
+  onRouletteRoundsChange,
+  onStart,
+  onBack,
+  players,
+}) {
   const canStart = players.length >= game.minimum;
   const playerCount = players.length === 1 ? '1 persona' : `${players.length} personas`;
+  const totalRouletteTurns = players.length > 0 ? rouletteRounds * players.length : null;
 
   return (
     <main className="brand-panel game-preparation game-configuration" aria-labelledby="preparation-title">
@@ -191,12 +211,38 @@ export function GameConfiguration({ game, mode, onModeChange, onStart, onBack, p
         <section className="preparation-card" aria-labelledby="preparation-options">
           <h3 id="preparation-options">{game.screen === 'game' ? 'Ajustes de partida' : 'Antes de empezar'}</h3>
           {game.screen === 'game' ? (
-            <label className="brand-field">Intensidad de consumo
-              <select value={mode} onChange={(event) => onModeChange(event.target.value)}>
-                {GAME_MODES.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.tag}</option>)}
-              </select>
-              <small>Cambia las cantidades de sorbos que aparecen en las cartas.</small>
-            </label>
+            <div className="preparation-fields">
+              <label className="brand-field">Intensidad de consumo
+                <select value={mode} onChange={(event) => onModeChange(event.target.value)}>
+                  {GAME_MODES.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.tag}</option>)}
+                </select>
+                <small>Cambia las cantidades de sorbos que aparecen en las cartas.</small>
+              </label>
+              <fieldset className="brand-field roulette-rounds-field">
+                <legend>Cantidad de rondas</legend>
+                <div className="roulette-rounds-options" role="group" aria-label="Seleccionar cantidad de rondas">
+                  {ROULETTE_ROUND_OPTIONS.map((count) => {
+                    const selected = rouletteRounds === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        className="roulette-round-option"
+                        aria-pressed={selected}
+                        onClick={() => onRouletteRoundsChange?.(count)}
+                      >
+                        {count}
+                      </button>
+                    );
+                  })}
+                </div>
+                <small>
+                  {rouletteRounds} rondas{rouletteRounds === DEFAULT_ROULETTE_ROUNDS ? ' (predeterminado)' : ''}
+                  {totalRouletteTurns ? ` · ${totalRouletteTurns} turnos en total` : ''}.
+                  {' '}Cada ronda completa una vuelta por toda la mesa.
+                </small>
+              </fieldset>
+            </div>
           ) : (
             <p className="brand-muted">
               {game.screen === 'cuarto_rey' && !canStart ? 'Este juego utiliza sus reglas predeterminadas.' : startDetails[game.screen]}

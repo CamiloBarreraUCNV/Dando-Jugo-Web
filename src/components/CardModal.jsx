@@ -58,6 +58,7 @@ export default function CardModal({
   onClose,
   onTriggerPenalty,
   onOpenMenu,
+  allowPass = false,
   initialModalState = null,
   onModalStateChange = null,
 }) {
@@ -653,7 +654,7 @@ export default function CardModal({
         </div>
 
         {/* Botones de acción inferiores */}
-        <div className="brand-card-actions pt-3 border-t round-divider grid grid-cols-2 gap-2">
+        <div className={`brand-card-actions pt-3 border-t round-divider grid gap-2 ${allowPass ? 'grid-cols-2' : 'grid-cols-1'}`}>
           <button
             onClick={triviaStatus === 'wrong' ? handleSafeClose : handleComplete}
             className="round-action w-full py-3.5 px-6 rounded-2xl font-display font-black text-base sm:text-lg shadow-lg uppercase tracking-wider transition-colors active:scale-98 flex-1"
@@ -661,14 +662,19 @@ export default function CardModal({
             {triviaStatus === 'wrong' ? 'Continuar' : 'Listo'}
           </button>
 
-          <button className="brand-button" onClick={handleSafeClose}>Pasar</button>
-          {/* Ruleta opcional para quien quiera usar el castigo. */}
+          {allowPass && (
+            <button className="brand-button" onClick={handleSafeClose}>Pasar</button>
+          )}
+
+          {/* Si no quiere hacer este reto específico, gira la Ruleta del Jugoso */}
           <button
             onClick={handleRefuse}
-            className="col-span-2 w-full py-3 px-4 round-danger border rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex items-center justify-center gap-2"
+            className={`${allowPass ? 'col-span-2 ' : ''}w-full py-3 px-4 round-danger border rounded-xl font-black text-sm uppercase tracking-wide transition-all shadow active:scale-98 flex flex-wrap items-center justify-center gap-2`}
           >
             <span>🎲 Ruleta del Jugoso</span>
-            <span className="text-xs bg-rose-500/40 px-2 py-0.5 rounded-full text-rose-200">Opcional</span>
+            <span className="text-xs bg-rose-500/40 px-2 py-0.5 rounded-full text-rose-200">
+              {allowPass ? 'Opcional' : 'Si no haces el reto'}
+            </span>
           </button>
         </div>
       </div>

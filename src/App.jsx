@@ -28,6 +28,7 @@ import {
   createInitialLifecycleState,
   gameLifecycleReducer,
   minimumPlayersForGame,
+  normalizeRouletteRounds,
 } from './utils/gameLifecycle';
 import {
   loadTableState,
@@ -76,6 +77,10 @@ function bootstrapInitialState() {
           retoDetalle: s.penaltyModal?.retoDetalle || null,
         },
         hasActiveSession: Boolean(restoredLastGame),
+        rouletteTotalRounds: s.rouletteProgress?.totalRounds ?? table.preferences.rouletteRounds,
+        rouletteCurrentRound: s.rouletteProgress?.currentRound ?? 1,
+        rouletteTurnsInRound: s.rouletteProgress?.turnsInRound ?? 0,
+        rouletteTotalTurnsCompleted: s.rouletteProgress?.totalTurnsCompleted ?? 0,
       }),
       sessionIssue: null,
       tableWarning: table.tableWarning || null,
@@ -116,6 +121,7 @@ export default function App() {
   const [wheelSound, setWheelSound] = useState(initial.preferences.wheelSound);
   const [keepScreenOn, setKeepScreenOn] = useState(initial.preferences.keepScreenOn);
   const [currentMode, setCurrentMode] = useState(initial.preferences.mode);
+  const [rouletteRounds, setRouletteRounds] = useState(initial.preferences.rouletteRounds);
 
   // 2. Ciclo de partida y turno centralizado (DJ-10)
   const [lifecycle, dispatch] = useReducer(gameLifecycleReducer, initial.lifecycle);
@@ -133,6 +139,11 @@ export default function App() {
     penaltyModalState,
     hasActiveSession,
     deckRevision,
+    rouletteTotalRounds,
+    rouletteCurrentRound,
+    rouletteTurnsInRound,
+    rouletteTotalTurnsCompleted,
+    rouletteCompleted,
   } = lifecycle;
 
   const [selectedGame, setSelectedGame] = useState(null);
@@ -142,6 +153,7 @@ export default function App() {
   const [overlay, setOverlay] = useState(null);
   const [paused, setPaused] = useState(false);
   const [finishedGame, setFinishedGame] = useState(null);
+  const [finishedSummary, setFinishedSummary] = useState(null);
   const isPlaying = PLAYABLE_GAME_SCREENS.has(screen);
   const activeGame = games.find((game) => game.screen === screen);
   const isSpinning = phase === GAME_PHASES.SPINNING;
@@ -175,6 +187,7 @@ export default function App() {
       type: 'NAVIGATE_SCREEN',
       screen: nextScreen,
       clearFreePlayType: Boolean(options.clearFreePlayType),
+      rouletteTotalRounds: options.rouletteTotalRounds,
     });
   }, []);
 
@@ -213,6 +226,7 @@ export default function App() {
       players,
       preferences: {
         mode: currentMode,
+        rouletteRounds,
         theme,
         colorAssist,
         paletteEnabled,
@@ -222,7 +236,7 @@ export default function App() {
         keepScreenOn,
       },
     });
-  }, [players, currentMode, theme, colorAssist, paletteEnabled, palette, volume, wheelSound, keepScreenOn]);
+  }, [players, currentMode, rouletteRounds, theme, colorAssist, paletteEnabled, palette, volume, wheelSound, keepScreenOn]);
 
   // Persistir Sesión Activa automáticamente (nunca sobrescribe si hay conflicto pendiente de resolver)
   useEffect(() => {
@@ -252,6 +266,15 @@ export default function App() {
         result: penaltyModalState.result,
         retoDetalle: penaltyModalState.retoDetalle,
       },
+      rouletteProgress:
+        effectiveLastGameScreen === 'game'
+          ? {
+              totalRounds: rouletteTotalRounds,
+              currentRound: rouletteCurrentRound,
+              turnsInRound: rouletteTurnsInRound,
+              totalTurnsCompleted: rouletteTotalTurnsCompleted,
+            }
+          : null,
       decks: deckManager.serialize(),
     });
   }, [
@@ -266,6 +289,10 @@ export default function App() {
     cardModalState,
     showPenaltyModal,
     penaltyModalState,
+    rouletteTotalRounds,
+    rouletteCurrentRound,
+    rouletteTurnsInRound,
+    rouletteTotalTurnsCompleted,
     deckRevision,
   ]);
 
@@ -308,6 +335,12 @@ export default function App() {
   // Cambiar modo de juego
   const handleSelectMode = (modeId) => {
     setCurrentMode(modeId);
+    soundManager.playTick(750);
+  };
+
+  // Cambiar cantidad de rondas de Ruleta (4 a 10, predeterminado 6)
+  const handleSelectRouletteRounds = (rounds) => {
+    setRouletteRounds(normalizeRouletteRounds(rounds));
     soundManager.playTick(750);
   };
 
@@ -511,6 +544,10 @@ export default function App() {
     dispatch({ type: 'RESOLVE_PENALTY_AND_ADVANCE', sessionId, turnId, playersCount: players.length });
   }, [sessionId, turnId, players.length]);
 
+  const handlePassBeforeSpin = useCallback(() => {
+    dispatch({ type: 'PASS_TURN_BEFORE_SPIN', sessionId, turnId, playersCount: players.length });
+  }, [sessionId, turnId, players.length]);
+
   const handleToggleTheme = () => {
     setTheme((current) => ({
       dark: 'light', light: 'dark', 'dark-2': 'light-2', 'light-2': 'dark-2',
@@ -544,6 +581,7 @@ export default function App() {
     if (hasActiveSession) handleResetSession();
     setSelectedGame(null);
     setFinishedGame(null);
+    setFinishedSummary(null);
     setOverlay(null);
     setScreen('players');
   };
@@ -555,15 +593,40 @@ export default function App() {
     setPaused(false);
     setOverlay(null);
     setFinishedGame(null);
-    setScreen(game.screen);
+    setFinishedSummary(null);
+    setScreen(game.screen, game.screen === 'game' ? { rouletteTotalRounds: rouletteRounds } : {});
   };
 
   const finishGame = () => {
     setFinishedGame(activeGame);
+    setFinishedSummary(null);
     handleResetSession();
     closePause();
     setScreen('finished');
   };
+
+  useEffect(() => {
+    if (screen !== 'game' || !rouletteCompleted) return;
+    soundManager.playFanfare();
+    const rouletteGame = games.find((game) => game.screen === 'game') || activeGame;
+    setFinishedGame(rouletteGame);
+    setFinishedSummary({
+      roundsCompleted: rouletteTotalRounds,
+      turnsCompleted: rouletteTotalTurnsCompleted,
+    });
+    handleResetSession();
+    setOverlay(null);
+    setPaused(false);
+    setScreen('finished');
+  }, [
+    screen,
+    rouletteCompleted,
+    rouletteTotalRounds,
+    rouletteTotalTurnsCompleted,
+    activeGame,
+    handleResetSession,
+    setScreen,
+  ]);
 
   const backAction = useRef(null);
   backAction.current = () => {
@@ -696,15 +759,32 @@ export default function App() {
         <GameBrief game={selectedGame} onConfigure={() => setScreen('configuration')} onBack={() => setScreen('select_game')} />
       )}
       {screen === 'configuration' && selectedGame && (
-        <GameConfiguration game={selectedGame} mode={currentMode} onModeChange={handleSelectMode} players={players}
-          onStart={() => startGame(selectedGame)} onBack={() => setScreen('brief')} />
+        <GameConfiguration
+          game={selectedGame}
+          mode={currentMode}
+          onModeChange={handleSelectMode}
+          rouletteRounds={rouletteRounds}
+          onRouletteRoundsChange={handleSelectRouletteRounds}
+          players={players}
+          onStart={() => startGame(selectedGame)}
+          onBack={() => setScreen('brief')}
+        />
       )}
       {screen === 'finished' && finishedGame && (
         <main className="brand-panel">
           <h2>Partida terminada</h2>
-          <p>Tu mesa sigue lista para jugar.</p>
+          <p>
+            {finishedSummary
+              ? `Completaron las ${finishedSummary.roundsCompleted} rondas de ${finishedGame.name} (${finishedSummary.turnsCompleted} turnos). Tu mesa sigue lista para jugar.`
+              : 'Tu mesa sigue lista para jugar.'}
+          </p>
           <div className="brand-button-row">
             <button className="brand-button brand-button-primary" onClick={() => startGame(finishedGame)}>Jugar otra vez</button>
+            {finishedGame.screen === 'game' && (
+              <button className="brand-button" onClick={() => { setSelectedGame(finishedGame); setScreen('configuration'); }}>
+                Configurar partida
+              </button>
+            )}
             <button className="brand-button" onClick={() => setScreen('select_game')}>Elegir otro juego</button>
           </div>
         </main>
@@ -712,7 +792,10 @@ export default function App() {
       {isPlaying && (
         <div className="brand-game-controls">
           <button className="brand-button" onClick={openPause}>Menú de partida</button>
-          <span className="brand-muted">Mesa · {players.length} jugadores</span>
+          <span className="brand-muted">
+            {screen === 'game' ? `Ronda ${rouletteCurrentRound} de ${rouletteTotalRounds} · ` : ''}
+            Mesa · {players.length} jugadores
+          </span>
         </div>
       )}
       {isPlaying && (
@@ -777,7 +860,7 @@ export default function App() {
       {!isFreeMode && (
         <div className="w-full my-2 flex flex-col items-center animate-in fade-in zoom-in-95 duration-200 shrink-0 md:hidden">
           <span className="round-turn-label round-muted text-xs font-black uppercase tracking-widest">
-            ES EL TURNO DE
+            RONDA {rouletteCurrentRound} DE {rouletteTotalRounds} · ES EL TURNO DE
           </span>
           <div className="flex items-center gap-3 mt-1 px-4 py-2 rounded-2xl round-surface border max-w-full">
             <img
@@ -826,9 +909,11 @@ export default function App() {
             <div className="w-full flex flex-col items-center justify-center md:col-span-7">
               <Roulette
                 onSpinEnd={handleSpinEnd}
+                onPassTurn={handlePassBeforeSpin}
                 isSpinning={isSpinning}
                 setIsSpinning={handleSetSpinning}
                 sessionId={sessionId}
+                turnId={turnId}
               />
             </div>
 
@@ -837,9 +922,14 @@ export default function App() {
               
               {/* Turno Actual */}
               <div className="border-b round-divider pb-3.5">
-                <span className="text-xs font-black uppercase tracking-wider round-muted block mb-1.5">
-                  🏆 ES EL TURNO DE
-                </span>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs font-black uppercase tracking-wider round-muted">
+                    🏆 ES EL TURNO DE
+                  </span>
+                  <span className="round-cue rounded-full px-2.5 py-0.5 text-xs font-bold">
+                    Ronda {rouletteCurrentRound}/{rouletteTotalRounds}
+                  </span>
+                </div>
                 <div className="flex items-center gap-3.5">
                   <img
                     src={getAnimalAvatar(activePlayer?.animal).image}
@@ -922,7 +1012,15 @@ export default function App() {
       <footer className="w-full py-1.5 flex items-center justify-center shrink-0">
         <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-stone-900/70 border border-stone-800/80 text-[11px] text-stone-400 shadow-sm">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Jugador <strong>{currentPlayerIndex + 1}</strong> de <strong>{players.length}</strong></span>
+          <span>
+            {!isFreeMode && (
+              <>
+                Ronda <strong>{rouletteCurrentRound}</strong> de <strong>{rouletteTotalRounds}</strong>
+                <span className="text-stone-600 mx-1.5">•</span>
+              </>
+            )}
+            Jugador <strong>{(currentPlayerIndex % (players.length || 1)) + 1}</strong> de <strong>{players.length}</strong>
+          </span>
           <span className="text-stone-600">•</span>
           <span className="text-amber-400/90 font-semibold">
             {isFreeMode
@@ -943,6 +1041,7 @@ export default function App() {
       {currentCard && isPlaying && !paused && (
         <ModalLayer className="brand-dialog-cover brand-legacy" label="Carta del turno" onCancel={openPause}>
           <CardModal card={currentCard} activePlayer={activePlayer} currentMode={currentMode}
+            allowPass={isFreeMode}
             onClose={handleCloseCard} onTriggerPenalty={handleTriggerPenalty}
             onOpenMenu={openPause} initialModalState={cardModalState}
             onModalStateChange={handleCardModalStateChange} />

@@ -9,7 +9,14 @@ export const CATEGORIES = [
   { id: 'minijuego', name: 'Minijuego', word: 'Minijuego', icon: '🎮', color: '#d97706', textColor: '#ffffff' },
 ];
 
-export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, sessionId = 1 }) {
+export default function Roulette({
+  onSpinEnd,
+  onPassTurn = null,
+  isSpinning,
+  setIsSpinning,
+  sessionId = 1,
+  turnId = 1,
+}) {
   const frameRef = useRef(null);
   const stripRef = useRef(null);
   const cell0Ref = useRef(null);
@@ -62,6 +69,15 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
       setResultText('');
     }
   }, [sessionId]);
+
+  // Limpiar el mensaje del resultado anterior al cambiar de turno
+  useEffect(() => {
+    if (!isSpinning && !spinInFlightRef.current) {
+      setIsStopped(false);
+      setResultText('');
+      frameRef.current?.classList.remove('stopped');
+    }
+  }, [turnId]);
 
   const paintCell = (cell, cat) => {
     if (!cell || !cat) return;
@@ -255,26 +271,44 @@ export default function Roulette({ onSpinEnd, isSpinning, setIsSpinning, session
         </p>
       </section>
 
-      {/* Botón de Tirar / Girar */}
-      <div className="mt-5 sm:mt-6 flex flex-col items-center gap-3 w-full">
-        <button
-          type="button"
-          onClick={handleSpin}
-          disabled={isSpinning}
-          className="spin-button round-action w-full max-w-xs py-3.5 sm:py-4 px-8 rounded-full font-black text-base sm:text-lg tracking-wider uppercase shadow-xl transition-colors duration-200 motion-reduce:transition-none active:scale-95 motion-reduce:active:scale-100 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
-        >
-          {isSpinning ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="motion-safe:animate-spin inline-block">🎰</span>
-              <span>GIRANDO…</span>
-            </span>
-          ) : (
-            <span>¡GIRAR!</span>
+      {/* Botones de Tirar / Girar y Pasar antes de girar */}
+      <div className="mt-5 sm:mt-6 flex flex-col items-center gap-2.5 w-full">
+        <div className="w-full max-w-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleSpin}
+            disabled={isSpinning}
+            className="spin-button round-action flex-1 py-3.5 sm:py-4 px-7 rounded-full font-black text-base sm:text-lg tracking-wider uppercase shadow-xl transition-colors duration-200 motion-reduce:transition-none active:scale-95 motion-reduce:active:scale-100 cursor-pointer disabled:opacity-75 disabled:cursor-wait"
+          >
+            {isSpinning ? (
+              <span className="flex items-center justify-center gap-2">
+                <span className="motion-safe:animate-spin inline-block">🎰</span>
+                <span>GIRANDO…</span>
+              </span>
+            ) : (
+              <span>¡GIRAR!</span>
+            )}
+          </button>
+
+          {onPassTurn && (
+            <button
+              type="button"
+              onClick={() => {
+                if (isSpinning || spinInFlightRef.current) return;
+                soundManager.playTick(500);
+                onPassTurn();
+              }}
+              disabled={isSpinning}
+              className="brand-button py-3 sm:py-4 px-6 text-base shrink-0 disabled:opacity-50"
+              title="Ceder tu turno sin girar la ruleta ni sacar carta"
+            >
+              Pasar
+            </button>
           )}
-        </button>
+        </div>
 
         <p className="round-muted text-xs sm:text-sm text-center max-w-xs leading-relaxed">
-          Juega con moderación. Siempre puedes elegir una bebida sin alcohol.
+          Puedes pasar antes de girar. Si giras y no quieres hacer el reto, pasa por la Ruleta del Jugoso.
         </p>
       </div>
     </div>

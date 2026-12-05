@@ -47,6 +47,16 @@ export const SAVED_GAME_LABELS = {
   trivia_bomba: 'Trivia Bomba',
 };
 
+export const MIN_ROULETTE_ROUNDS = 4;
+export const MAX_ROULETTE_ROUNDS = 10;
+export const DEFAULT_ROULETTE_ROUNDS = 6;
+
+export function normalizeRouletteRounds(value) {
+  const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_ROULETTE_ROUNDS;
+  return Math.max(MIN_ROULETTE_ROUNDS, Math.min(MAX_ROULETTE_ROUNDS, Math.round(parsed)));
+}
+
 export function minimumPlayersForGame(screen) {
   return screen === 'caballos' ? 1 : 2;
 }
@@ -76,11 +86,27 @@ export function createInitialLifecycleState({
   showPenaltyModal = false,
   penaltyModalState = { result: null, retoDetalle: null },
   hasActiveSession = false,
+  rouletteTotalRounds = DEFAULT_ROULETTE_ROUNDS,
+  rouletteCurrentRound = 1,
+  rouletteTurnsInRound = 0,
+  rouletteTotalTurnsCompleted = 0,
+  rouletteCompleted = false,
 } = {}) {
   // Exclusión mutua garantizada al hidratar: si ambos vinieran activos, priorizar penaltyModal
   const safeShowPenalty = Boolean(showPenaltyModal);
   const safeCurrentCard = safeShowPenalty ? null : currentCard || null;
   const safeCardModalState = safeCurrentCard ? cardModalState || null : null;
+  const safeTotalRounds = normalizeRouletteRounds(rouletteTotalRounds);
+  const safeCurrentRound =
+    Number.isInteger(rouletteCurrentRound) && rouletteCurrentRound >= 1
+      ? Math.min(safeTotalRounds, rouletteCurrentRound)
+      : 1;
+  const safeTurnsInRound =
+    Number.isInteger(rouletteTurnsInRound) && rouletteTurnsInRound >= 0 ? rouletteTurnsInRound : 0;
+  const safeTotalTurnsCompleted =
+    Number.isInteger(rouletteTotalTurnsCompleted) && rouletteTotalTurnsCompleted >= 0
+      ? rouletteTotalTurnsCompleted
+      : 0;
 
   const phase = derivePhaseFromState({
     screen,
@@ -109,6 +135,51 @@ export function createInitialLifecycleState({
       : { result: null, retoDetalle: null },
     hasActiveSession: Boolean(hasActiveSession),
     deckRevision: 0,
+    rouletteTotalRounds: safeTotalRounds,
+    rouletteCurrentRound: safeCurrentRound,
+    rouletteTurnsInRound: safeTurnsInRound,
+    rouletteTotalTurnsCompleted: safeTotalTurnsCompleted,
+    rouletteCompleted: Boolean(rouletteCompleted),
+  };
+}
+
+function advanceRouletteRoundProgress(state, playersCount) {
+  if (state.screen !== 'game') {
+    return {
+      rouletteCurrentRound: state.rouletteCurrentRound,
+      rouletteTurnsInRound: state.rouletteTurnsInRound,
+      rouletteTotalTurnsCompleted: state.rouletteTotalTurnsCompleted,
+      rouletteCompleted: state.rouletteCompleted,
+    };
+  }
+
+  const turnTarget = Math.max(1, Number.isInteger(playersCount) && playersCount > 0 ? playersCount : 1);
+  const nextTurnsInRound = state.rouletteTurnsInRound + 1;
+  const nextTotalTurnsCompleted = state.rouletteTotalTurnsCompleted + 1;
+
+  if (nextTurnsInRound >= turnTarget) {
+    if (state.rouletteCurrentRound >= state.rouletteTotalRounds) {
+      return {
+        rouletteCurrentRound: state.rouletteCurrentRound,
+        rouletteTurnsInRound: turnTarget,
+        rouletteTotalTurnsCompleted: nextTotalTurnsCompleted,
+        rouletteCompleted: true,
+      };
+    }
+
+    return {
+      rouletteCurrentRound: state.rouletteCurrentRound + 1,
+      rouletteTurnsInRound: 0,
+      rouletteTotalTurnsCompleted: nextTotalTurnsCompleted,
+      rouletteCompleted: false,
+    };
+  }
+
+  return {
+    rouletteCurrentRound: state.rouletteCurrentRound,
+    rouletteTurnsInRound: nextTurnsInRound,
+    rouletteTotalTurnsCompleted: nextTotalTurnsCompleted,
+    rouletteCompleted: false,
   };
 }
 
@@ -123,9 +194,20 @@ export function gameLifecycleReducer(state, action) {
       const isPlayable = PLAYABLE_GAME_SCREENS.has(nextScreen);
       const nextLastGameScreen = isPlayable ? nextScreen : state.lastGameScreen;
       const nextHasActiveSession = state.hasActiveSession || isPlayable;
+      const configureRouletteRounds =
+        nextScreen === 'game' && action.rouletteTotalRounds !== undefined
+          ? {
+              rouletteTotalRounds: normalizeRouletteRounds(action.rouletteTotalRounds),
+              rouletteCurrentRound: 1,
+              rouletteTurnsInRound: 0,
+              rouletteTotalTurnsCompleted: 0,
+              rouletteCompleted: false,
+            }
+          : {};
 
       return {
         ...state,
+        ...configureRouletteRounds,
         screen: nextScreen,
         lastGameScreen: nextLastGameScreen,
         selectedFreePlayType: nextFreePlayType,
@@ -158,12 +240,37 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'START_SPIN': {
-      if (state.screen !== 'game' || state.phase !== GAME_PHASES.READY) {
+      if (state.screen !== 'game' || state.phase !== GAME_PHASES.READY || state.rouletteCompleted) {
         return state;
       }
       return {
         ...state,
         phase: GAME_PHASES.SPINNING,
+      };
+    }
+
+    case 'PASS_TURN_BEFORE_SPIN': {
+      if (
+        state.screen !== 'game' ||
+        state.phase !== GAME_PHASES.READY ||
+        state.currentCard ||
+        state.showPenaltyModal ||
+        state.rouletteCompleted
+      ) {
+        return state;
+      }
+      if (action.sessionId !== undefined && action.sessionId !== state.sessionId) return state;
+      if (action.turnId !== undefined && action.turnId !== state.turnId) return state;
+
+      const count = Number.isInteger(action.playersCount) ? action.playersCount : 0;
+      const nextIndex = count > 0 ? (state.currentPlayerIndex + 1) % count : 0;
+      const roundProgress = advanceRouletteRoundProgress(state, count);
+
+      return {
+        ...state,
+        ...roundProgress,
+        currentPlayerIndex: nextIndex,
+        turnId: state.turnId + 1,
       };
     }
 
@@ -267,7 +374,12 @@ export function gameLifecycleReducer(state, action) {
     }
 
     case 'OPEN_PENALTY_DIRECT': {
-      if (state.phase !== GAME_PHASES.READY || state.currentCard || state.showPenaltyModal) {
+      if (
+        state.phase !== GAME_PHASES.READY ||
+        state.currentCard ||
+        state.showPenaltyModal ||
+        (state.screen === 'game' && state.rouletteCompleted)
+      ) {
         return state;
       }
       return {
@@ -298,9 +410,11 @@ export function gameLifecycleReducer(state, action) {
 
       const count = Number.isInteger(action.playersCount) ? action.playersCount : 0;
       const nextIndex = count > 0 ? (state.currentPlayerIndex + 1) % count : 0;
+      const roundProgress = advanceRouletteRoundProgress(state, count);
 
       return {
         ...state,
+        ...roundProgress,
         phase: derivePhaseFromState({
           screen: state.screen,
           lastGameScreen: state.lastGameScreen,
@@ -323,9 +437,11 @@ export function gameLifecycleReducer(state, action) {
 
       const count = Number.isInteger(action.playersCount) ? action.playersCount : 0;
       const nextIndex = count > 0 ? (state.currentPlayerIndex + 1) % count : 0;
+      const roundProgress = advanceRouletteRoundProgress(state, count);
 
       return {
         ...state,
+        ...roundProgress,
         phase: derivePhaseFromState({
           screen: state.screen,
           lastGameScreen: state.lastGameScreen,
@@ -381,6 +497,10 @@ export function gameLifecycleReducer(state, action) {
             retoDetalle: r.penaltyModal?.retoDetalle || null,
           },
           hasActiveSession: true,
+          rouletteTotalRounds: r.rouletteProgress?.totalRounds,
+          rouletteCurrentRound: r.rouletteProgress?.currentRound,
+          rouletteTurnsInRound: r.rouletteProgress?.turnsInRound,
+          rouletteTotalTurnsCompleted: r.rouletteProgress?.totalTurnsCompleted,
         }),
         deckRevision: state.deckRevision + 1,
       };

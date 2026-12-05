@@ -10,7 +10,11 @@
  */
 
 import { sanitizePalette } from './palette.js';
-import { minimumPlayersForGame } from './gameLifecycle.js';
+import {
+  DEFAULT_ROULETTE_ROUNDS,
+  minimumPlayersForGame,
+  normalizeRouletteRounds,
+} from './gameLifecycle.js';
 
 export const STORAGE_VERSION = 1;
 export const TABLE_STORAGE_KEY = 'dando_jugo_table_v1';
@@ -56,6 +60,7 @@ export const THEMES = ['light', 'light-2', 'dark', 'dark-2'];
 
 export const DEFAULT_PREFERENCES = {
   mode: 'caja',
+  rouletteRounds: DEFAULT_ROULETTE_ROUNDS,
   theme: 'dark',
   colorAssist: false,
   paletteEnabled: false,
@@ -199,6 +204,7 @@ function sanitizePlayers(rawPlayers) {
 
 function sanitizePreferences(rawPrefs = {}) {
   const mode = VALID_MODES.includes(rawPrefs.mode) ? rawPrefs.mode : DEFAULT_PREFERENCES.mode;
+  const rouletteRounds = normalizeRouletteRounds(rawPrefs.rouletteRounds);
   const theme = THEMES.includes(rawPrefs.theme) ? rawPrefs.theme : DEFAULT_PREFERENCES.theme;
   const colorAssist = rawPrefs.colorAssist === true;
   const parsedVol = typeof rawPrefs.volume === 'number' ? rawPrefs.volume : parseFloat(rawPrefs.volume);
@@ -207,7 +213,7 @@ function sanitizePreferences(rawPrefs = {}) {
   const keepScreenOn = typeof rawPrefs.keepScreenOn === 'boolean' ? rawPrefs.keepScreenOn : DEFAULT_PREFERENCES.keepScreenOn;
 
   return {
-    mode, theme, colorAssist, volume, wheelSound, keepScreenOn,
+    mode, rouletteRounds, theme, colorAssist, volume, wheelSound, keepScreenOn,
     paletteEnabled: rawPrefs.paletteEnabled === true,
     palette: sanitizePalette(rawPrefs.palette),
   };
@@ -349,6 +355,27 @@ export const PLAYABLE_SCREENS = [
   'trivia_bomba',
 ];
 
+function sanitizeRouletteProgress(rawProgress) {
+  if (!rawProgress || typeof rawProgress !== 'object' || Array.isArray(rawProgress)) {
+    return null;
+  }
+  const totalRounds = normalizeRouletteRounds(rawProgress.totalRounds);
+  const currentRound =
+    Number.isInteger(rawProgress.currentRound) && rawProgress.currentRound >= 1
+      ? Math.min(totalRounds, rawProgress.currentRound)
+      : 1;
+  const turnsInRound =
+    Number.isInteger(rawProgress.turnsInRound) && rawProgress.turnsInRound >= 0
+      ? rawProgress.turnsInRound
+      : 0;
+  const totalTurnsCompleted =
+    Number.isInteger(rawProgress.totalTurnsCompleted) && rawProgress.totalTurnsCompleted >= 0
+      ? rawProgress.totalTurnsCompleted
+      : 0;
+
+  return { totalRounds, currentRound, turnsInRound, totalTurnsCompleted };
+}
+
 function createEmptySession(defaultScreen = 'menu') {
   return {
     version: STORAGE_VERSION,
@@ -363,6 +390,7 @@ function createEmptySession(defaultScreen = 'menu') {
       result: null,
       retoDetalle: null,
     },
+    rouletteProgress: null,
     decks: null,
     games: {},
   };
@@ -551,8 +579,9 @@ export function loadSessionState(players = []) {
     if (!issueCode) issueCode = 'INVALID_REFERENCES';
   }
 
-  // 6. Validar modal de castigo, mazos y sub-juegos
+  // 6. Validar modal de castigo, progreso de rondas, mazos y sub-juegos
   const safePenaltyModal = validatePenaltyModal(parsed.penaltyModal);
+  const safeRouletteProgress = sanitizeRouletteProgress(parsed.rouletteProgress);
   const safeDecks = parsed.decks && typeof parsed.decks === 'object' ? parsed.decks : null;
   const safeGames = parsed.games && typeof parsed.games === 'object' && !Array.isArray(parsed.games)
     ? parsed.games
@@ -573,6 +602,7 @@ export function loadSessionState(players = []) {
     selectedFreePlayType: safeFreePlayType,
     currentCard: safeCurrentCard,
     penaltyModal: safePenaltyModal,
+    rouletteProgress: safeRouletteProgress,
     decks: safeDecks,
     games: safeGames,
   };
